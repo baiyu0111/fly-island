@@ -48,6 +48,20 @@ pub async fn get_plugins_index(host: tauri::State<'_, PluginHost>) -> Result<Vec
 pub async fn install_plugin(id: String, enable: Option<bool>, host: tauri::State<'_, PluginHost>) -> Result<(), String> {
     host.install(&id, enable.unwrap_or(false)).await
 }
+#[tauri::command]
+pub async fn import_plugin_package(window: tauri::WebviewWindow, title: String, host: tauri::State<'_, PluginHost>) -> Result<Option<String>, String> {
+    use crate::win32::file_dialog::FileType;
+    if !matches!(window.label(), "main" | "settings") { return Err("plugin_local_install_unavailable".into()); }
+    let Some(path) = crate::config_transfer::dialog(&window, None, title, FileType::Zip).await? else {
+        return Ok(None);
+    };
+    let host = host.inner().clone();
+    let guard = host.operation.clone().lock_owned().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        host.import_package(std::path::Path::new(&path)).map(Some)
+    }).await.map_err(|error| error.to_string())?
+}
 /// True when the running download will stop; false once there is nothing left to cancel.
 #[tauri::command]
 pub async fn cancel_plugin_install(id: String, host: tauri::State<'_, PluginHost>) -> Result<bool, String> {
@@ -98,7 +112,7 @@ pub async fn load_development_plugin(directory: String, host: tauri::State<'_, P
     let manifest = manifest::Manifest::read(&directory.join("fly-island-plugin.json"))?;
     if registry.installed.contains_key(&manifest.id) { return Err("Uninstall the existing plugin first".into()); }
     let id = manifest.id.clone();
-    let mut installed = storage::Installed { manifest, enabled: false, directory, development: true, settings: Default::default() };
+    let mut installed = storage::Installed { manifest, enabled: false, directory, development: true, local_package: false, settings: Default::default() };
     transfer::restore_install(&host.root, &mut installed);
     let enabled = installed.enabled;
     registry.installed.insert(id.clone(), installed);
@@ -110,7 +124,7 @@ pub async fn load_development_plugin(directory: String, host: tauri::State<'_, P
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)* crate::plugin_host::get_plugins, crate::plugin_host::get_plugins_index,
-            crate::plugin_host::install_plugin, crate::plugin_host::set_plugin_enabled,
+            crate::plugin_host::install_plugin, crate::plugin_host::import_plugin_package, crate::plugin_host::set_plugin_enabled,
             crate::plugin_host::uninstall_plugin, crate::plugin_host::set_plugin_setting,
             crate::plugin_host::run_plugin_action, crate::plugin_host::configure_plugins,
             crate::plugin_host::load_development_plugin,

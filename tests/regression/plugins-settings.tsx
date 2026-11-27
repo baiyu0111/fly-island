@@ -21,7 +21,6 @@ import eyeCareManifest from "../../plugins/eye-care/fly-island-plugin.json";
 import "../../src/styles/tokens.css";
 import "../../src/styles/base.css";
 import "../../src/windows/settings/LayoutEditor.css";
-
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const locale = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "zh-CN";
 localStorage.setItem(LOCALE_STORAGE_KEY, locale);
@@ -41,6 +40,7 @@ let resolveRegistry: (() => void) | undefined;
 let opened = "";
 let failOpen = false;
 let installFailure = "";
+let localImport: "cancel" | "invalid" | "install" = "cancel";
 let holdInstall = false;
 let finishInstall: (() => void) | undefined;
 let rejectInstall: ((reason: string) => void) | undefined;
@@ -52,6 +52,16 @@ mockIPC((command, payload) => {
   if (command === "get_plugins") return !PLUGINS_ENABLED || resolveRegistry
     ? snapshot()
     : new Promise((resolve) => { resolveRegistry = () => resolve(snapshot()); });
+  if (command === "import_plugin_package") {
+    if (localImport === "invalid") throw "plugin_package_invalid";
+    if (localImport === "cancel") return null;
+    registry.installed["water-reminder"] = {
+      ...eyeCare,
+      manifest: { ...manifest, id: "water-reminder", name: { "zh-CN": "喝水提醒", en: "Water Reminder" }, authors: ["baiyu0111"] },
+      enabled: false, localPackage: true,
+    };
+    return "water-reminder";
+  }
   if (command === "install_plugin") {
     if (installFailure) throw installFailure;
     const apply = () => { registry.installed["eye-care"] = { ...eyeCare, enabled: args.enable === true }; };
@@ -65,10 +75,10 @@ mockIPC((command, payload) => {
   if (command === "get_plugin_installs") return structuredClone(hostJobs);
   if (command === "cancel_plugin_install") { rejectInstall?.("plugin_install_cancelled"); return true; }
   if (command === "set_plugin_enabled") {
-    registry.installed["eye-care"].enabled = Boolean(args.enabled);
+    registry.installed[String(args.id)].enabled = Boolean(args.enabled);
     return null;
   }
-  if (command === "uninstall_plugin") { delete registry.installed["eye-care"]; return null; }
+  if (command === "uninstall_plugin") { delete registry.installed[String(args.id)]; return null; }
   if (command === "get_plugins_index") return new Promise<PluginIndexEntry[]>((resolve, reject) => requests.push({ resolve, reject }));
   if (command === "configure_plugins") { registry.developerMode = Boolean(args.developerMode); registry.indexUrl = String(args.indexUrl); return null; }
   if (command === "plugin:opener|open_url") {
@@ -108,6 +118,25 @@ try {
   localStorage.removeItem(CLOCK_WEATHER_KEY);
   localStorage.setItem(OFFICE_IM_ENABLED_KEY, JSON.stringify({ dingtalk: false, feishu: true, wecom: true }));
   await act(async () => app.render(<StrictMode><I18nProvider><Page /></I18nProvider></StrictMode>)); await wait();
+  if (PLUGIN_MARKET_ENABLED && !PLUGINS_ENABLED) {
+    const importButton = button(t.importZip);
+    check(importButton, "Local ZIP import is available in the standard build");
+    await act(async () => importButton.click());
+    check(hostCalls.includes("import_plugin_package") && !document.querySelector(".plugins-settings__error"), "Closing the file picker is silent");
+    localImport = "invalid";
+    await act(async () => importButton.click());
+    check(document.querySelector(".plugins-settings__error")?.textContent === t.market.failure.plugin_package_invalid, "Invalid ZIP displays a localized error");
+    localImport = "install";
+    await act(async () => importButton.click());
+    check(document.querySelector(".plugins-settings")?.textContent?.includes(locale === "en" ? "Water Reminder" : "喝水提醒")
+      && !hostCalls.includes("get_plugins_index") && !document.querySelector(".plugins-settings__error"), "Imported plugin is listed without looking up the market index");
+    check([...document.querySelectorAll(".plugins-settings .plugin-author")].map((author) => author.getAttribute("href")).join()
+      === "https://github.com/baiyu0111", "Imported plugin displays only its declared author");
+    await act(async () => document.querySelector<HTMLElement>(".plugins-settings [role='switch']")?.click());
+    check(registry.installed["water-reminder"]?.enabled && !hostCalls.includes("install_plugin"), "Imported plugin can be enabled without the market");
+    await act(async () => button(t.uninstall).click());
+    check(!registry.installed["water-reminder"], "Imported plugin can be uninstalled"); hostCalls.length = 0;
+  }
   const batterySidebar = () => document.querySelector("[data-category='battery']");
   check(!batterySidebar() && !hostCalls.includes("get_notebook_battery"), "没装电池插件时没有它的栏目，也不读取电池");
   const cards = [...document.querySelectorAll<HTMLElement>(".plugin-card")];
@@ -163,7 +192,6 @@ try {
     check(!weatherSwitch(), "停用的插件仍可卸载");
     await act(async () => weatherInstall().click());
     check(weatherSwitch()?.checked && weatherSidebar(), "卸载再安装默认启用");
-
     const fixture = document.getElementById("fixture")!;
     fixture.style.width = "168px";
     await wait();
@@ -281,7 +309,7 @@ try {
     }
     const guide = document.querySelector<HTMLElement>(".plugin-development")!;
     check(guide?.textContent?.includes(t.guide) && guide.textContent.includes(t.guideHint) && !guide.querySelector("h2, h3, .settings-group__title"), "市场下方只保留本地化的开发规范入口，没有开发计划标题");
-    check(!document.querySelector(PLUGIN_MARKET_ENABLED ? ".plugins-settings, details" : ".plugins-settings, details, input, select")
+    check(!document.querySelector(PLUGIN_MARKET_ENABLED ? ".plugins-settings details" : ".plugins-settings, details, input, select")
       && hostCalls.filter((command) => command === "get_plugins_index").length === 1 && !hostCalls.includes("configure_plugins"),
       "正式市场不会自行请求索引或开放开发者配置");
     const link = button(t.readGuide);

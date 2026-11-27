@@ -21,6 +21,8 @@ pub struct Manifest {
     pub runtime: Runtime,
     pub permissions: Vec<String>,
     pub contributes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<String>,
     #[serde(default)]
     pub settings: Vec<Setting>,
     #[serde(default)]
@@ -122,6 +124,14 @@ impl Manifest {
             return Err("Unsupported plugin permission or contribution".into());
         }
         let has_panel = self.contributes.iter().any(|p| p == "panel");
+        let mut authors = HashSet::new();
+        if self.authors.len() > 10 || self.authors.iter().any(|login| {
+            login.is_empty() || login.len() > 39 || login.starts_with('-') || login.ends_with('-')
+                || !login.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                || !authors.insert(login.to_ascii_lowercase())
+        }) {
+            return Err("Invalid or duplicate GitHub author".into());
+        }
         match &self.panel {
             Some(panel) if has_panel && PANEL_ICONS.contains(&panel.icon.as_str()) => {}
             None if !has_panel => {}

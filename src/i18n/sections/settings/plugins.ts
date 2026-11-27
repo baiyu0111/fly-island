@@ -6,6 +6,7 @@ import { zhCN as clockWeatherZh, en as clockWeatherEn, type ClockWeatherText } f
 export type SettingsPluginsText = {
   clockWeather: ClockWeatherText;
   empty: string; installed: string; available: string; install: string; update: string;
+  importZip: string; importTitle: string; importHint: string;
   uninstall: string; enabled: string; permissions: string; retry: string; save: string;
   developer: string; developerMode: string; develop: string; unavailable: string; index: string; directory: string; load: string; secret: string;
   status: Record<string, string>; permission: Record<string, string>;
@@ -33,6 +34,8 @@ export const zhCN: SettingsPluginsText = {
   checkUpdate: "检查更新", runAction: "执行", openSettings: "打开设置", guide: "插件开发规范", guideHint: "插件是什么、怎么改造小岛源码、提交 PR 要附的演示和信息，以及审核上线流程。",
   readGuide: "查看规范", openGuideFailed: "没能打开开发规范，请再试一次。",
   empty: "暂无插件", installed: "已安装", available: "可安装", install: "安装", update: "更新",
+  importZip: "导入 ZIP", importTitle: "选择 Fly Island 插件包",
+  importHint: "选择独立的插件 ZIP。导入后可在已安装列表中启用，请只启用信任的插件。",
   uninstall: "卸载", enabled: "启用", permissions: "权限", retry: "刷新", save: "保存",
   developer: "开发者", developerMode: "开发者模式", develop: "开发插件", unavailable: "暂无可安装插件", index: "插件索引", directory: "本地插件目录", load: "加载", secret: "输入以替换凭据",
   status: { starting: "启动中", running: "运行中", restarting: "正在重启", stopped: "已停用", failed: "启动失败" },
@@ -52,6 +55,8 @@ export const zhCN: SettingsPluginsText = {
       plugin_index_unavailable: "插件目录尚未发布或暂时无法连接，请稍后重试。",
       plugin_index_incompatible: "插件目录格式不受支持，或插件需要更新版本的 Fly Island。",
       plugin_not_listed: "插件尚未上架，请稍后重试。",
+      plugin_local_install_unavailable: "当前窗口或版本无法导入插件。",
+      plugin_local_install_conflict: "该插件 ID 已由市场或现有插件使用，无法导入这个安装包。",
       plugin_package_download_failed: "安装包下载失败，请检查网络后重试。",
       plugin_package_integrity_failed: "安装包校验失败，文件大小或校验和不匹配。",
       plugin_package_invalid: "无法解压安装包，或插件清单不匹配。",
@@ -92,6 +97,8 @@ export const en: SettingsPluginsText = {
   checkUpdate: "Check for updates", runAction: "Run", openSettings: "Open settings", guide: "Plugin development guide", guideHint: "What a plugin is, how to change the island's source, the demo and details a PR needs, and how review and release work.",
   readGuide: "Read guide", openGuideFailed: "Could not open the guide. Please try again.",
   empty: "No plugins yet", installed: "Installed", available: "Available", install: "Install", update: "Update",
+  importZip: "Import ZIP", importTitle: "Choose a Fly Island plugin package",
+  importHint: "Select a standalone plugin ZIP. Enable it from the installed list if you trust the publisher.",
   uninstall: "Uninstall", enabled: "Enable", permissions: "Permissions", retry: "Refresh", save: "Save",
   developer: "Developer", developerMode: "Developer mode", develop: "Develop plugins", unavailable: "No plugins available", index: "Plugin index", directory: "Local plugin folder", load: "Load", secret: "Enter to replace credential",
   status: { starting: "Starting", running: "Running", restarting: "Restarting", stopped: "Disabled", failed: "Failed to start" },
@@ -111,6 +118,8 @@ export const en: SettingsPluginsText = {
       plugin_index_unavailable: "The plugin catalog is not published or temporarily unreachable. Try again later.",
       plugin_index_incompatible: "The catalog format is unsupported, or the plugin needs a newer version of Fly Island.",
       plugin_not_listed: "This plugin is not yet listed. Try again later.",
+      plugin_local_install_unavailable: "This window or build cannot import plugins.",
+      plugin_local_install_conflict: "The market or an existing plugin already uses this ID.",
       plugin_package_download_failed: "Download failed. Check your connection and try again.",
       plugin_package_integrity_failed: "The download failed its size or checksum check.",
       plugin_package_invalid: "The package could not be unpacked, or its manifest did not match.",

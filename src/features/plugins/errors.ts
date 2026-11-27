@@ -3,6 +3,7 @@ const PLUGIN_FAILURES = [
   "plugin_package_download_failed", "plugin_package_integrity_failed", "plugin_package_invalid", "plugin_install_failed", "plugin_start_failed",
   "plugin_download_timeout", "plugin_download_interrupted", "plugin_download_http_client", "plugin_download_http_server",
   "plugin_disk_full", "plugin_install_in_progress", "plugin_uninstall_failed", "plugin_install_cancelled",
+  "plugin_local_install_unavailable", "plugin_local_install_conflict",
 ] as const;
 
 export type PluginFailure = (typeof PLUGIN_FAILURES)[number];

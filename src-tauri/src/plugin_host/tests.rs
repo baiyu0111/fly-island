@@ -85,7 +85,7 @@ fn eye_care_upgrade_rounds_legacy_durations_up_to_whole_minutes() {
     rest.max = None;
     rest.default = json!("20");
     let mut previous = Installed { manifest: old, enabled: true, directory: Default::default(),
-        development: false, settings: Default::default() };
+        development: false, local_package: false, settings: Default::default() };
     assert_eq!(upgrade_settings(Some(&previous), &new)["rest-minutes"], "1");
     previous.settings.insert("rest".into(), json!("150"));
     let migrated = upgrade_settings(Some(&previous), &new);
@@ -127,7 +127,8 @@ fn windows_device_names_and_archive_aliases_are_rejected() {
         assert!(!super::manifest::relative_path(path), "{path}");
         let root = temporary(&format!("path-{}", path.bytes().map(u32::from).sum::<u32>()));
         let bytes = zip(&[(path, b"bad")]);
-        assert!(packages::extract(&bytes, &root, &entry(&bytes, String::new())).is_err());
+        let expected = entry(&bytes, String::new());
+        assert!(packages::extract(&bytes, &root, (&expected.id, &expected.version, expected.api_version)).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 }
@@ -229,7 +230,7 @@ fn registry_drops_secret_and_unknown_plaintext_settings() {
     let root = temporary("registry-settings");
     let mut m = manifest();
     m.settings.push(serde_json::from_value(json!({"key":"api_key","label":{"zh-CN":"密钥","en":"Key"},"type":"secret","default":""})).unwrap());
-    let p = super::storage::Installed { manifest:m, enabled:false, directory:root.clone(), development:false,
+    let p = super::storage::Installed { manifest:m, enabled:false, directory:root.clone(), development:false, local_package:false,
         settings: [("api_key".into(), json!("never-persist")), ("unknown".into(), json!(true))].into() };
     let registry = super::storage::Registry { installed:[(p.manifest.id.clone(), p)].into(), ..Default::default() };
     super::storage::save(&root, &registry).unwrap();
@@ -258,7 +259,45 @@ fn rejects_hash_and_zip_traversal() {
     let root = temporary("archive");
     let bytes = zip(&[("../escape.exe", b"bad")]);
     let e = entry(&bytes, String::new());
-    assert!(packages::extract(&bytes, &root, &e).is_err());
+    assert!(packages::extract(&bytes, &root, (&e.id, &e.version, e.api_version)).is_err());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn market_host_imports_a_standalone_zip_without_an_index() {
+    let root = temporary("local-package");
+    let host = Host::market(root.clone(), None).unwrap();
+    let package = root.join("water-reminder.zip");
+    let bytes = include_bytes!("../../../plugins/water-reminder/water-reminder-0.1.0-windows-x86_64.zip");
+    std::fs::write(&package, bytes).unwrap();
+    assert_eq!(host.import_package(&package).unwrap(), "water-reminder");
+    let plugin = &host.public_snapshot().registry.installed["water-reminder"];
+    assert!(plugin.local_package && !plugin.enabled && !plugin.development);
+    assert_eq!(plugin.manifest.authors, ["baiyu0111"]);
+    assert!(plugin.directory.join("water-reminder.exe").is_file());
+    host.setting("water-reminder", "interval-minutes", json!("1")).unwrap();
+    host.enable("water-reminder", true).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !host.public_snapshot().live.get("water-reminder").is_some_and(|plugin| plugin.status == "running") {
+        assert!(Instant::now() < deadline, "imported process did not complete its handshake");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    host.enable("water-reminder", false).unwrap();
+
+    std::fs::write(&package, zip(&[("../escape.exe", b"bad")])).unwrap();
+    assert_eq!(host.import_package(&package).unwrap_err(), "plugin_package_invalid");
+    assert_eq!(host.public_snapshot().registry.installed["water-reminder"].settings["interval-minutes"], "1");
+    std::fs::write(&package, bytes).unwrap();
+    assert_eq!(host.import_package(&package).unwrap(), "water-reminder");
+    drop(host);
+
+    let host = Host::market(root.clone(), None).unwrap();
+    let plugin = &host.public_snapshot().registry.installed["water-reminder"];
+    assert_eq!(plugin.settings["interval-minutes"], "1");
+    host.uninstall("water-reminder").unwrap();
+    assert!(!plugin.directory.exists());
+    assert!(package.exists());
+    drop(host);
     std::fs::remove_dir_all(root).unwrap();
 }
 fn fixture() -> std::path::PathBuf {
@@ -439,7 +478,7 @@ fn disabled_host_does_not_start_fetch_or_change_saved_plugins() {
     let root = temporary("disabled-host");
     let plugin = super::storage::Installed {
         manifest: manifest(), enabled: true, directory: root.join("plugins/example-hello"),
-        development: false, settings: Default::default(),
+        development: false, local_package: false, settings: Default::default(),
     };
     let registry = super::storage::Registry {
         installed: [(plugin.manifest.id.clone(), plugin)].into(),
@@ -470,7 +509,7 @@ fn market_host_only_exposes_approved_non_development_packages() {
     let host = Host::market(root.clone(), None).unwrap();
     let from = |name: &str, manifest: Manifest, development| super::storage::Installed {
         manifest, enabled: true, directory: root.join("plugins").join(name),
-        development, settings: Default::default(),
+        development, local_package: false, settings: Default::default(),
     };
     let mut registry = host.snapshot().registry;
     registry.developer_mode = true;

@@ -8,7 +8,7 @@
 
 使用说明 / Available: [时间与天气 / Clock & Weather](clock-weather.md)、[日历标记 / Calendar Marks](../holidays.md)、[护眼提醒 / Eye Care](eye-care.md)、[设备电量与音频 / Device Battery & Audio](../../plugins/device-battery/README.md)、[MiniMax Code](minimax.md)。
 
-[喝水提醒 / Water Reminder](../../plugins/water-reminder/README.md) 提供 Windows 独立插件包和开发者模式安装说明。 / Standalone Windows package with Developer mode installation instructions.
+[喝水提醒 / Water Reminder](../../plugins/water-reminder/README.md) 提供 Windows 独立插件包和本地 ZIP 导入说明。 / Standalone Windows package with local ZIP import instructions.
 
 维护者收录外部数据插件：修改 `plugins/market-packages.json` → 运行 `pnpm release:plugins` 发布到独立 `plugins-channel` → 下一个应用版本带上新清单。已收录插件可提升插件版本单独发布；v3.3.0 及以前的正式客户端不受影响。详见 [发布流程](../updater.md#可下载功能插件)。
 

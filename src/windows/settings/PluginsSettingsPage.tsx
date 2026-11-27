@@ -6,13 +6,14 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
+import { PluginAuthors } from "../../features/plugins/PluginAuthors";
 import { PACKAGED_MARKET_PLUGINS } from "../../features/plugins/native/catalog";
 import type { PlacedPlugin } from "../../features/plugins/placement.ts";
 import { usePlacedPlugins } from "../../features/plugins/usePlacedPlugins";
 import { usePlugins, refreshPlugins } from "../../features/plugins/usePlugins";
 import { PLUGINS_ENABLED } from "../../features/plugins";
 import { PLUGIN_MARKET_ENABLED } from "../../features/releaseFlags.ts";
-import { configurePlugins, getPluginsIndex, installPlugin, loadDevelopmentPlugin, setPluginEnabled, uninstallPlugin, type PluginIndexEntry } from "../../features/plugins/api";
+import { configurePlugins, getPluginsIndex, importPluginPackage, installPlugin, loadDevelopmentPlugin, setPluginEnabled, uninstallPlugin, type PluginIndexEntry } from "../../features/plugins/api";
 import { pluginFailureCode, type PluginFailure } from "../../features/plugins/errors";
 import { useLocale, useTranslation } from "../../i18n";
 import { PluginDevelopmentPage } from "./PluginDevelopmentPage";
@@ -76,21 +77,28 @@ function EnabledPluginsSettingsPage({ onOpenSettings }: { onOpenSettings: OpenSe
     }).finally(() => { if (!disposed) setCatalogLoading(false); });
     return () => { disposed = true; };
   }, [registry.developerMode, registry.indexUrl, catalogRevision]);
-  const installed = Object.values(registry.installed).filter((p) => !PLUGIN_MARKET_ENABLED || p.development
+  const installed = Object.values(registry.installed).filter((p) => !PLUGIN_MARKET_ENABLED || p.development || p.localPackage
     || !PACKAGED_MARKET_PLUGINS.some((entry) => entry.id === p.manifest.id));
-  if (!PLUGINS_ENABLED && installed.length === 0) return null;
   return <section className="settings-section settings-section--list plugins-settings">
-    <SettingsGroup title={t.installed} action={<SettingsLinkButton disabled={disabled} onClick={() => { void refreshCatalog(); }} >{PLUGINS_ENABLED ? t.retry : t.checkUpdate}</SettingsLinkButton>}>
+    <SettingsGroup title={t.installed} action={PLUGINS_ENABLED
+      ? <SettingsLinkButton disabled={disabled} onClick={refreshCatalog}>{t.retry}</SettingsLinkButton>
+      : undefined}>
+      <SettingsRow title={t.importTitle} description={t.importHint} control={
+        <SettingsLinkButton disabled={busy} onClick={() => { void perform(() => importPluginPackage(t.importTitle)); }}>{t.importZip}</SettingsLinkButton>
+      } />
       {installed.length === 0 && <SettingsRow title={t.empty} control={<Puzzle size={18} aria-hidden="true" />} />}
       {installed.map((p) => {
         const target = placed.find((plugin) => plugin.id === p.manifest.id);
         return <div key={p.manifest.id}>
           <SettingsRow title={p.manifest.name[locale]} description={`${p.manifest.version} · ${t.status[live[p.manifest.id]?.status ?? "stopped"] ?? ""}`} control={<span className="plugins-settings__actions">
             {target && <SettingsLinkButton ariaLabel={t.market.openSettingsNamed(p.manifest.name[locale])} onClick={() => onOpenSettings(target)}>{t.openSettings}</SettingsLinkButton>}
-            {catalog.some((e) => e.id === p.manifest.id && e.version !== p.manifest.version) && <SettingsLinkButton disabled={disabled} onClick={() => { void perform(() => installPlugin(p.manifest.id)); }}>{t.update}</SettingsLinkButton>}
-            {PLUGINS_ENABLED && <SettingsLinkButton disabled={disabled} onClick={() => { void perform(() => uninstallPlugin(p.manifest.id)); }}>{t.uninstall}</SettingsLinkButton>}
-          </span>} />
-          {PLUGINS_ENABLED && <SettingsToggleRow title={t.enabled} checked={p.enabled} disabled={disabled} onChange={(enabled) => { void perform(() => setPluginEnabled(p.manifest.id, enabled)); }} />}
+            {!p.localPackage && catalog.some((e) => e.id === p.manifest.id && e.version !== p.manifest.version) && <SettingsLinkButton disabled={disabled} onClick={() => { void perform(() => installPlugin(p.manifest.id)); }}>{t.update}</SettingsLinkButton>}
+            {(PLUGINS_ENABLED || p.localPackage) && <SettingsLinkButton disabled={busy} onClick={() => { void perform(() => uninstallPlugin(p.manifest.id)); }}>{t.uninstall}</SettingsLinkButton>}
+          </span>}>
+            {p.manifest.authors?.length ? <PluginAuthors label={t.market.authors}
+              authors={p.manifest.authors.map((name) => ({ name, url: `https://github.com/${name}` }))} /> : null}
+          </SettingsRow>
+          {(PLUGINS_ENABLED || p.localPackage) && <SettingsToggleRow title={t.enabled} checked={p.enabled} disabled={busy} onChange={(enabled) => { void perform(() => setPluginEnabled(p.manifest.id, enabled)); }} />}
           <SettingsRow title={<span className="plugins-settings__permissions"><ShieldCheck size={14} aria-hidden="true" />{t.permissions}</span>}>
             <div className="plugins-settings__permissions">{p.manifest.permissions.map((permission) => <span key={permission} className="plugins-settings__permission">{t.permission[permission] ?? permission}</span>)}</div>
           </SettingsRow>

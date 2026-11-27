@@ -23,7 +23,7 @@ pub struct Host {
     pub registry: Mutex<Registry>,
     pub workers: Mutex<BTreeMap<String, Worker>>,
     pub live: Arc<Mutex<BTreeMap<String, Live>>>,
-    pub operation: tokio::sync::Mutex<()>,
+    pub operation: Arc<tokio::sync::Mutex<()>>,
     pub jobs: Jobs,
     pub limits: download::Limits,
     app: Option<tauri::AppHandle>,
@@ -36,7 +36,7 @@ impl Host {
             std::fs::create_dir_all(root.join("plugin-logs")).map_err(|e| e.to_string())?;
             storage::load(&root)
         } else { Registry::default() };
-        Ok(Self { enabled, approved: None, device_battery: Mutex::new(None), root, registry: Mutex::new(registry), workers: Mutex::new(Default::default()), live: Arc::new(Mutex::new(Default::default())), operation: tokio::sync::Mutex::new(()), jobs: Jobs::new(app.clone()), limits: Default::default(), app })
+        Ok(Self { enabled, approved: None, device_battery: Mutex::new(None), root, registry: Mutex::new(registry), workers: Mutex::new(Default::default()), live: Arc::new(Mutex::new(Default::default())), operation: Arc::new(tokio::sync::Mutex::new(())), jobs: Jobs::new(app.clone()), limits: Default::default(), app })
     }
 
     pub fn market(root: PathBuf, app: Option<tauri::AppHandle>) -> Result<Self, String> {
@@ -51,10 +51,15 @@ impl Host {
         self.enabled && self.approved.as_ref().is_none_or(|ids| ids.iter().any(|approved| approved == id))
     }
 
+    fn allows_installed(&self, id: &str, plugin: &Installed) -> bool {
+        if plugin.development { return self.allows_development(); }
+        self.allows(id) || (self.enabled && plugin.local_package && plugin.directory == self.root.join("plugins").join(id))
+    }
+
     pub fn public_snapshot(&self) -> Snapshot {
         let mut snapshot = self.snapshot();
         snapshot.registry.installed.retain(|id, plugin| {
-            self.allows(id) && (!plugin.development || self.allows_development())
+            self.allows_installed(id, plugin)
         });
         if !self.allows_development() {
             snapshot.registry.developer_mode = false;
@@ -79,9 +84,9 @@ impl Host {
     pub fn notify(&self) { if let Some(app) = &self.app { let _ = app.emit(EVENT, ()); } }
 
     fn installed_for_runtime(&self, id: &str) -> Result<Installed, String> {
-        if !self.allows(id) { return Err("Plugin is unavailable in this build".into()); }
         let registry = self.registry.lock().map_err(|error| error.to_string())?;
         let p = registry.installed.get(id).ok_or("Plugin not installed")?;
+        if !self.allows_installed(id, p) { return Err("Plugin is unavailable in this build".into()); }
         if !p.enabled || (p.development && (!self.allows_development() || !registry.developer_mode)) {
             return Err("Plugin is disabled".into());
         }
@@ -96,7 +101,7 @@ impl Host {
         if actual.id != id || serde_json::to_value(&actual).map_err(|e| e.to_string())? != serde_json::to_value(&p.manifest).map_err(|e| e.to_string())? {
             return Err("Plugin manifest changed; reload or reinstall it".into());
         }
-        if id == "device-battery" && !p.development {
+        if id == "device-battery" && !p.development && !p.local_package {
             let package = crate::device_battery::DevicePackage::new(self.device_battery_directory(&p)?)?;
             *self.device_battery.lock().map_err(|error| error.to_string())? = Some(Arc::new(package));
             self.live.lock().map_err(|error| error.to_string())?.insert(id.into(), Live { status: "running".into(), data: Contributions::default() });
@@ -104,7 +109,7 @@ impl Host {
             return Ok(());
         }
         let mut settings = storage::runtime_settings(&p)?;
-        let hosted_breaks = crate::eye_care::supports_host_windows(&p.manifest);
+        let hosted_breaks = !p.local_package && crate::eye_care::supports_host_windows(&p.manifest);
         if hosted_breaks { settings["_host-eye-care-windows"] = json!(true); }
         let break_language_english = settings["language"] == "en";
         let break_session = if hosted_breaks { self.app.as_ref().and_then(crate::eye_care::begin_session) } else { None };
@@ -228,7 +233,9 @@ impl Host {
         };
         let result = match ready {
             Ok((entry, _guard)) => {
-                let applied = self.apply_package(id, &archive, &entry);
+                let applied = std::fs::read(&archive)
+                    .map_err(|error| self.failure(Some(id), download::Failure::io(&error).code, &error.to_string()))
+                    .and_then(|bytes| self.apply_package(&bytes, (id, &entry.version, entry.api_version), false));
                 if enable { applied.and_then(|()| self.enable(id, true)) } else { applied }
             }
             Err(error) => Err(error),
@@ -254,14 +261,32 @@ impl Host {
         Ok(entry)
     }
 
-    fn apply_package(&self, id: &str, archive: &Path, entry: &IndexEntry) -> Result<(), String> {
-        let bytes = std::fs::read(archive)
-            .map_err(|error| self.failure(Some(id), download::Failure::io(&error).code, &error.to_string()))?;
+    /// The caller owns the operation lock while installing a user-selected package.
+    pub fn import_package(&self, path: &Path) -> Result<String, String> {
+        if !self.enabled { return Err("plugin_local_install_unavailable".into()); }
+        let (bytes, manifest) = packages::read_local(path)
+            .map_err(|error| self.failure(None, "plugin_package_invalid", &error))?;
+        let id = manifest.id;
+        let market_ids: Vec<String> = serde_json::from_str(include_str!("../../../plugins/market-packages.json"))
+            .map_err(|error| error.to_string())?;
+        let registry = self.snapshot().registry;
+        if market_ids.contains(&id) || registry.installed.get(&id).is_some_and(|plugin| !plugin.local_package) {
+            return Err("plugin_local_install_conflict".into());
+        }
+        let job = self.jobs.begin(&id, Phase::Installing)?;
+        let result = self.apply_package(&bytes, (&id, &manifest.version, manifest.api_version), true);
+        job.finish(&result);
+        result?;
+        Ok(id)
+    }
+
+    fn apply_package(&self, bytes: &[u8], expected: (&str, &str, u32), local_package: bool) -> Result<(), String> {
+        let id = expected.0;
         let staging = self.root.join("plugins").join(format!(".staging-{id}"));
         let extracted = (|| {
             if staging.exists() { std::fs::remove_dir_all(&staging).map_err(|error| error.to_string())?; }
             std::fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
-            packages::extract(&bytes, &staging, entry)
+            packages::extract(bytes, &staging, expected)
         })();
         let manifest = match extracted {
             Ok(m) => m,
@@ -272,6 +297,10 @@ impl Host {
         };
         let mut next = self.snapshot().registry;
         let old = next.installed.get(id).cloned();
+        if !local_package && old.as_ref().is_some_and(|plugin| plugin.local_package) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err("plugin_local_install_conflict".into());
+        }
         let enabled = old.as_ref().is_some_and(|p| p.enabled);
         let directory = self.root.join("plugins").join(id);
         let backup = self.root.join("plugins").join(format!(".backup-{id}"));
@@ -286,8 +315,9 @@ impl Host {
         let apply = (|| {
             std::fs::rename(&staging, &directory).map_err(|e| e.to_string())?;
             let settings = storage::upgrade_settings(old.as_ref(), &manifest);
-            let mut installed = Installed { manifest, enabled, directory: directory.clone(), development: false, settings };
-            super::transfer::restore_install(&self.root, &mut installed);
+            let mut installed = Installed { manifest, enabled, directory: directory.clone(), development: false, local_package, settings };
+            if !local_package || old.is_none() { super::transfer::restore_install(&self.root, &mut installed); }
+            if local_package { installed.enabled = enabled; }
             next.installed.insert(id.into(), installed);
             self.persist(next)
         })();
@@ -306,9 +336,9 @@ impl Host {
 
     pub fn enable(&self, id: &str, enabled: bool) -> Result<(), String> {
         if !self.enabled { return Ok(()); }
-        if !self.allows(id) { return Err("Plugin is unavailable in this build".into()); }
         let mut next = self.snapshot().registry;
         let p = next.installed.get_mut(id).ok_or("Plugin not installed")?;
+        if !self.allows_installed(id, p) { return Err("Plugin is unavailable in this build".into()); }
         if p.development && (!next.developer_mode || !self.allows_development()) { return Err("Developer mode is disabled".into()); }
         p.enabled = enabled;
         self.stop(id);
@@ -327,7 +357,6 @@ impl Host {
     /// `uninstall` as a job, so a second click returns at once and the page can follow it.
     pub async fn remove(&self, id: &str) -> Result<(), String> {
         if !self.enabled { return Ok(()); }
-        if !self.allows(id) { return Err("Plugin is unavailable in this build".into()); }
         let job = self.jobs.begin(id, Phase::Uninstalling)?;
         let result = {
             let _guard = self.operation.lock().await;
@@ -339,15 +368,15 @@ impl Host {
 
     pub fn uninstall(&self, id: &str) -> Result<(), String> {
         if !self.enabled { return Ok(()); }
-        if !self.allows(id) { return Err("Plugin is unavailable in this build".into()); }
         let mut next = self.snapshot().registry;
         let p = next.installed.remove(id).ok_or("Plugin not installed")?;
+        if !self.allows_installed(id, &p) { return Err("Plugin is unavailable in this build".into()); }
         if p.development && !self.allows_development() { return Err("Development plugins are disabled".into()); }
         let expected = self.root.join("plugins").join(id);
         if !p.development && p.directory != expected { return Err("Unsafe plugin installation path".into()); }
         self.stop(id);
         // Finish outstanding actions first, then disconnect only the integration this plugin wrote.
-        if !p.development && id == "minimax" && p.manifest.runtime.command == "minimax.exe" && expected.join("minimax.exe").is_file() {
+        if !p.development && !p.local_package && id == "minimax" && p.manifest.runtime.command == "minimax.exe" && expected.join("minimax.exe").is_file() {
             if let Err(error) = super::process::disconnect_minimax(&expected) {
                 if p.enabled { let _ = self.start(id); }
                 return Err(error);
@@ -366,9 +395,9 @@ impl Host {
 
     pub fn setting(&self, id: &str, key: &str, value: Value) -> Result<(), String> {
         if !self.enabled { return Ok(()); }
-        if !self.allows(id) { return Err("Plugin is unavailable in this build".into()); }
         let mut next = self.snapshot().registry;
         let p = next.installed.get_mut(id).ok_or("Plugin not installed")?;
+        if !self.allows_installed(id, p) { return Err("Plugin is unavailable in this build".into()); }
         if p.development && !self.allows_development() { return Err("Development plugins are disabled".into()); }
         let s = p.manifest.settings.iter().find(|s| s.key == key).ok_or("Unknown plugin setting")?;
         if !s.accepts(&value) { return Err("Invalid plugin setting value".into()); }

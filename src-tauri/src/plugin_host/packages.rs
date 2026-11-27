@@ -1,4 +1,4 @@
-use std::{io::{Cursor, Read}, path::Path};
+use std::{fs::File, io::{Cursor, Read}, path::Path};
 use serde::{Deserialize, Serialize};
 use super::manifest::{valid_id, relative_path, Localized, Manifest};
 
@@ -41,7 +41,30 @@ pub fn parse_index(bytes: &[u8]) -> Result<Vec<IndexEntry>, String> {
     Ok(entries)
 }
 
-pub fn extract(bytes: &[u8], destination: &Path, entry: &IndexEntry) -> Result<Manifest, String> {
+pub fn read_local(path: &Path) -> Result<(Vec<u8>, Manifest), String> {
+    if !path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("zip")) {
+        return Err("Expected a plugin ZIP file".into());
+    }
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let metadata = file.metadata().map_err(|error| error.to_string())?;
+    if !metadata.is_file() || metadata.len() > MAX_PACKAGE {
+        return Err("Invalid plugin package size or file type".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_PACKAGE + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_PACKAGE { return Err("Plugin package too large".into()); }
+    let manifest = {
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(|error| error.to_string())?;
+        if zip.len() > 256 { return Err("Too many plugin files".into()); }
+        let mut entry = zip.by_name("fly-island-plugin.json").map_err(|error| error.to_string())?;
+        let mut manifest = Vec::new();
+        entry.by_ref().take(65_537).read_to_end(&mut manifest).map_err(|error| error.to_string())?;
+        Manifest::parse(&manifest)?
+    };
+    Ok((bytes, manifest))
+}
+
+pub fn extract(bytes: &[u8], destination: &Path, expected: (&str, &str, u32)) -> Result<Manifest, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     if zip.len() > 256 { return Err("Too many plugin files".into()); }
     let mut total = 0u64;
@@ -64,8 +87,8 @@ pub fn extract(bytes: &[u8], destination: &Path, entry: &IndexEntry) -> Result<M
         if copied != file.size() { return Err("Plugin file size mismatch".into()); }
     }
     let manifest = Manifest::read(&destination.join("fly-island-plugin.json"))?;
-    if manifest.id != entry.id || manifest.version != entry.version || manifest.api_version != entry.api_version {
-        return Err("Plugin archive does not match index".into());
+    if (manifest.id.as_str(), manifest.version.as_str(), manifest.api_version) != expected {
+        return Err("Plugin archive does not match its expected identity".into());
     }
     let executable = destination.join(&manifest.runtime.command).canonicalize().map_err(|e| e.to_string())?;
     if !executable.is_file() || !executable.starts_with(destination.canonicalize().map_err(|e| e.to_string())?) { return Err("Unsafe plugin executable".into()); }

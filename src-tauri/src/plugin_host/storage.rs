@@ -24,6 +24,8 @@ pub struct Installed {
     #[serde(default)]
     pub development: bool,
     #[serde(default)]
+    pub local_package: bool,
+    #[serde(default)]
     pub settings: BTreeMap<String, Value>,
 }
 

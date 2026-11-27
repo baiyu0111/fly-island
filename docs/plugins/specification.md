@@ -32,9 +32,9 @@ Add the crate to `plugins/Cargo.toml` members and share `plugins/Cargo.lock`. Do
 
 ## Manifest 完整字段 / Complete manifest schema
 
-根文件名固定为 `fly-island-plugin.json`，UTF-8 JSON，最大 **65,536 字节**。所有对象（含本地化对象、runtime、设置与动作）拒绝未知字段；不要加入 `author`、`homepage`、`domains`、`minAppVersion`、图标或任意自定义字段。作者、联系方式与域名写在 PR；`minAppVersion` 属于分发索引。
+根文件名固定为 `fly-island-plugin.json`，UTF-8 JSON，最大 **65,536 字节**。清单及其嵌套对象只接受下表列出的字段。联系方式和域名写在 PR，`minAppVersion` 写在分发索引。
 
-Use UTF-8 JSON in `fly-island-plugin.json`, at most **65,536 bytes**. Every manifest object rejects unknown fields. Do not add `author`, `homepage`, `domains`, `minAppVersion`, icons or custom metadata. Put authors, contacts and domains in the PR; `minAppVersion` belongs to the distribution index.
+Use UTF-8 JSON in `fly-island-plugin.json`, at most **65,536 bytes**. The manifest and its nested objects accept the fields below. Provide contacts and domains in the PR and put `minAppVersion` in the distribution index.
 
 | 字段 / Field | 必填 / Required | 类型、校验与用途 / Type, validation and purpose |
 | --- | --- | --- |
@@ -42,6 +42,7 @@ Use UTF-8 JSON in `fly-island-plugin.json`, at most **65,536 bytes**. Every mani
 | `name` | 是 / Yes | `Localized`；两种名称均非空。/ `Localized`; both names must be nonempty. |
 | `description` | 是 / Yes | `Localized`；审核要求两种语言均有准确的简短功能说明。/ `Localized`; review requires accurate short descriptions in both languages. |
 | `version` | 是 / Yes | SemVer 字符串，如 `0.1.0`。/ SemVer string such as `0.1.0`. |
+| `authors` | 否 / No | 至多 10 个 GitHub 用户名，用于本地插件的作者头像和链接。缺省为空数组。/ Up to ten GitHub usernames for local plugin credits. Defaults to an empty array. |
 | `apiVersion` | 是 / Yes | 整数 `1`；其他版本拒绝加载。/ Integer `1`; other versions are rejected. |
 | `panel` | 否 / No | 声明 panel 贡献时必需：`{icon: string}`，仅接受宿主预置图标 / Required when contributing panel: host icon selection only |
 | `runtime` | 是 / Yes | 仅含 `command: string`。/ Object containing only `command: string`. |
