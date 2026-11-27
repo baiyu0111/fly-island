@@ -34,7 +34,7 @@ export function PluginsSettingsPage({ settings, onSettingsChange, onOpenSettings
 }) {
   return <div className="plugins-page">
     {PLUGIN_MARKET_ENABLED && <PluginMarket settings={settings} onSettingsChange={onSettingsChange} onOpenSettings={onOpenSettings} />}
-    {(PLUGINS_ENABLED || PLUGIN_MARKET_ENABLED) && <EnabledPluginsSettingsPage onOpenSettings={onOpenSettings} />}
+    {PLUGINS_ENABLED && <EnabledPluginsSettingsPage onOpenSettings={onOpenSettings} />}
     {!PLUGINS_ENABLED && <PluginDevelopmentPage />}
   </div>;
 }
@@ -77,15 +77,15 @@ function EnabledPluginsSettingsPage({ onOpenSettings }: { onOpenSettings: OpenSe
     }).finally(() => { if (!disposed) setCatalogLoading(false); });
     return () => { disposed = true; };
   }, [registry.developerMode, registry.indexUrl, catalogRevision]);
-  const installed = Object.values(registry.installed).filter((p) => !PLUGIN_MARKET_ENABLED || p.development || p.localPackage
-    || !PACKAGED_MARKET_PLUGINS.some((entry) => entry.id === p.manifest.id));
+  const installed = Object.values(registry.installed).filter((p) => !PLUGIN_MARKET_ENABLED ||
+    (!p.localPackage && (p.development || !PACKAGED_MARKET_PLUGINS.some((entry) => entry.id === p.manifest.id))));
   return <section className="settings-section settings-section--list plugins-settings">
     <SettingsGroup title={t.installed} action={PLUGINS_ENABLED
       ? <SettingsLinkButton disabled={disabled} onClick={refreshCatalog}>{t.retry}</SettingsLinkButton>
       : undefined}>
-      <SettingsRow title={t.importTitle} description={t.importHint} control={
+      {!PLUGIN_MARKET_ENABLED && <SettingsRow title={t.importTitle} description={t.importHint} control={
         <SettingsLinkButton disabled={busy} onClick={() => { void perform(() => importPluginPackage(t.importTitle)); }}>{t.importZip}</SettingsLinkButton>
-      } />
+      } />}
       {installed.length === 0 && <SettingsRow title={t.empty} control={<Puzzle size={18} aria-hidden="true" />} />}
       {installed.map((p) => {
         const target = placed.find((plugin) => plugin.id === p.manifest.id);

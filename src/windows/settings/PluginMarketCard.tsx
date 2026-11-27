@@ -44,7 +44,7 @@ export function PluginMarketCard({
       </span>
       <h3 className="plugin-card__name">{name}</h3>
     </div>
-    <PluginAuthors authors={authors} label={t.authors} />
+    {authors.length > 0 && <PluginAuthors authors={authors} label={t.authors} />}
     {job ? <PluginCardProgress name={name} job={job} /> : <p className="plugin-card__description">{description}</p>}
     {reason && !job && <p className="plugins-settings__error plugin-card__error" role="alert">
       {reason}

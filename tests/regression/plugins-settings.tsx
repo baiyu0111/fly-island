@@ -120,21 +120,21 @@ try {
   await act(async () => app.render(<StrictMode><I18nProvider><Page /></I18nProvider></StrictMode>)); await wait();
   if (PLUGIN_MARKET_ENABLED && !PLUGINS_ENABLED) {
     const importButton = button(t.importZip);
-    check(importButton, "Local ZIP import is available in the standard build");
-    await act(async () => importButton.click());
-    check(hostCalls.includes("import_plugin_package") && !document.querySelector(".plugins-settings__error"), "Closing the file picker is silent");
+    check(importButton.closest(".plugin-market__header"), "Local ZIP import is in the market header");
+    await act(async () => importButton.click()); check(hostCalls.includes("import_plugin_package") && !document.querySelector(".plugins-settings__error"), "Closing the file picker is silent");
     localImport = "invalid";
     await act(async () => importButton.click());
     check(document.querySelector(".plugins-settings__error")?.textContent === t.market.failure.plugin_package_invalid, "Invalid ZIP displays a localized error");
     localImport = "install";
     await act(async () => importButton.click());
-    check(document.querySelector(".plugins-settings")?.textContent?.includes(locale === "en" ? "Water Reminder" : "喝水提醒")
+    const name = locale === "en" ? "Water Reminder" : "喝水提醒", card = [...document.querySelectorAll(".plugin-market__grid .plugin-card")].find((item) => item.querySelector("h3")?.textContent === name);
+    check(card && !document.querySelector(".plugins-settings")
       && !hostCalls.includes("get_plugins_index") && !document.querySelector(".plugins-settings__error"), "Imported plugin is listed without looking up the market index");
-    check([...document.querySelectorAll(".plugins-settings .plugin-author")].map((author) => author.getAttribute("href")).join()
+    check([...card!.querySelectorAll(".plugin-author")].map((author) => author.getAttribute("href")).join()
       === "https://github.com/baiyu0111", "Imported plugin displays only its declared author");
-    await act(async () => document.querySelector<HTMLElement>(".plugins-settings [role='switch']")?.click());
+    await act(async () => card!.querySelector<HTMLElement>("[role='switch']")?.click());
     check(registry.installed["water-reminder"]?.enabled && !hostCalls.includes("install_plugin"), "Imported plugin can be enabled without the market");
-    await act(async () => button(t.uninstall).click());
+    await act(async () => card!.querySelector<HTMLButtonElement>(".plugin-card__action--remove")?.click());
     check(!registry.installed["water-reminder"], "Imported plugin can be uninstalled"); hostCalls.length = 0;
   }
   const batterySidebar = () => document.querySelector("[data-category='battery']");

@@ -72,13 +72,14 @@ Setting keys and manifest action IDs are 1–100 bytes, start with a lowercase A
 | --- | --- | --- |
 | `toggle` | 布尔 / Boolean | 开关行 / Toggle row |
 | `text` | 字符串，≤8192 UTF-8 字节 / String, ≤8192 UTF-8 bytes | 输入框和保存按钮 / Input and save button |
+| `multiline` | 字符串，≤8192 UTF-8 字节，`max` 指定 1–100 行非空文案的上限 / String, ≤8192 UTF-8 bytes, with a required `max` of 1–100 nonempty lines | 多行编辑框、行数和保存按钮 / Textarea, line count and save button |
 | `secret` | 默认必须 `""`；保存值同上 / Default must be `""`; same saved-string limit | 密码输入框，保存后清空草稿；不回显旧值 / Password input clears after saving; old value is never returned |
 | `number` | 范围内整数字符串，必填整数 min / max / Integer string within required integer min/max bounds | 整数输入，自动保存 / Integer input, auto-save |
 | `select` | 字符串，必须匹配 options 中的一个 value / String matching an option value | 原生选择控件 / Host select control |
 
-`options` 的 value 应唯一、文案非空是审核要求；目前不是额外的自动校验。只有 text/secret 强制 8192 字节上限。设置保存成功后，正在启用的插件会停止并重新 initialize，收到所有设置的完整有效值；没有逐字段 change 通知。
+`options` 的 value 应唯一、文案非空是审核要求。text、multiline 和 secret 强制 8192 字节上限。设置保存成功后，正在启用的插件会停止并重新 initialize，收到所有设置的完整有效值。
 
-Unique option values and nonempty labels are review requirements, not additional automatic validation. Only text/secret have the 8192-byte check. Saving a setting restarts an enabled plugin with the complete effective settings object; there is no per-field change notification.
+Unique option values and nonempty labels are review requirements. Text, multiline and secret values have an 8192-byte limit. Saving a setting restarts an enabled plugin with the complete effective settings object.
 
 ```json
 {

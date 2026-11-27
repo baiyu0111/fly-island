@@ -17,7 +17,7 @@ type ContentTransition = {
 function MessageContent({ preview }: { preview: MessagePreview }) {
   const t = useTranslation();
   return <>
-    <MessageSourceIcon source={preview.source} size={16} />
+    <MessageSourceIcon source={preview.source} icon={preview.pluginIcon} size={16} />
     {preview.source === "qqMail" && preview.otpCode ? (
       <span className="island-message-preview__body">{preview.title.trim() || preview.body}</span>
     ) : preview.source === "qq" || (preview.source === "wechat" && preview.title) || isOfficeSource(preview.source) ? (

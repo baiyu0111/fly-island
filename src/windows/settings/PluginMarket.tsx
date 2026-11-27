@@ -7,19 +7,19 @@ import { OFFICE_SOURCES } from "../../features/messages/messagePreview";
 import { useOfficeImEnabled } from "../../features/messages/office-im/useOfficeIm";
 import type { IslandSettings } from "../../features/appearance/types";
 import { setClockWeatherSettings } from "../../features/weather";
-import { isNativePluginId, MARKET_PACKAGES, PACKAGED_MARKET_PLUGINS, type PackagedMarketId } from "../../features/plugins/native/catalog";
+import { isNativePluginId, MARKET_PACKAGES, PACKAGED_MARKET_PLUGINS } from "../../features/plugins/native/catalog";
 import { PluginIcon } from "../../features/plugins/PluginIcon";
 import type { PlacedPlugin } from "../../features/plugins/placement.ts";
 import { usePlacedPlugins } from "../../features/plugins/usePlacedPlugins";
 import { usePluginUpdates } from "../../features/plugins/usePluginUpdates";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
-import { installPlugin, setPluginEnabled, uninstallPlugin } from "../../features/plugins/api";
+import { importPluginPackage, installPlugin, setPluginEnabled, uninstallPlugin } from "../../features/plugins/api";
 import { pluginFailureCode, type PluginFailure } from "../../features/plugins/errors";
 import { refreshPlugins, usePlugins } from "../../features/plugins/usePlugins";
 import { clearPluginJob, runPluginJob, usePluginJobs } from "../../features/plugins/usePluginJobs";
 import { isJobActive } from "../../features/plugins/jobs.ts";
 import { orderMarketCards } from "../../features/plugins/marketOrder.ts";
-import { useTranslation } from "../../i18n";
+import { useLocale, useTranslation } from "../../i18n";
 import { PluginMarketCard } from "./PluginMarketCard";
 import "./PluginMarket.css";
 
@@ -37,15 +37,27 @@ type PluginMarketProps = {
  */
 export function PluginMarket({ settings, onSettingsChange, onOpenSettings }: PluginMarketProps) {
   const text = useTranslation().settings.plugins;
+  const { locale } = useLocale();
   const t = text.market;
   const placed = usePlacedPlugins();
   const updates = usePluginUpdates();
   const { installed, enabled } = useNativePluginStates();
   const { registry, live } = usePlugins();
   const jobs = usePluginJobs();
-  const [switching, setSwitching] = useState<PackagedMarketId | null>(null);
-  const [error, setError] = useState<{ id: PackagedMarketId; code?: PluginFailure } | null>(null);
-  const switchPackage = async (id: PackagedMarketId, checked: boolean) => {
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; code?: PluginFailure } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const importZip = async () => {
+    setImporting(true);
+    setImportError("");
+    try { if (await importPluginPackage(text.importTitle)) await refreshPlugins(); }
+    catch (failure) {
+      const code = pluginFailureCode(failure);
+      setImportError(code ? t.failure[code] : String(failure));
+    } finally { setImporting(false); }
+  };
+  const switchPackage = async (id: string, checked: boolean) => {
     if (switching) return;
     setSwitching(id);
     setError(null);
@@ -58,12 +70,12 @@ export function PluginMarket({ settings, onSettingsChange, onOpenSettings }: Plu
       setSwitching(null);
     }
   };
-  const changePackage = (id: PackagedMarketId, remove: boolean) => {
+  const changePackage = (id: string, remove: boolean) => {
     setError(null);
     void runPluginJob(id, remove ? "uninstalling" : "downloading", () => remove ? uninstallPlugin(id) : installPlugin(id, true));
   };
   // Updating keeps the plugin as it is: switched on or off.
-  const updatePackage = (id: PackagedMarketId) => {
+  const updatePackage = (id: string) => {
     setError(null);
     void runPluginJob(id, "downloading", () => installPlugin(id));
   };
@@ -92,34 +104,47 @@ export function PluginMarket({ settings, onSettingsChange, onOpenSettings }: Plu
     const current = registry.installed[id];
     return published && current && !current.development && published !== current.manifest.version ? published : undefined;
   };
-  const isCardInstalled = (id: (typeof MARKET_CARDS)[number]["id"]) =>
+  const isCardInstalled = (id: string) =>
     isNativePluginId(id) ? installed[id] : registry.installed[id]?.development === false;
+  const isCardEnabled = (id: string) => isNativePluginId(id) ? enabled[id] : registry.installed[id]?.enabled === true;
+  const imported = Object.values(registry.installed)
+    .filter(({ manifest, localPackage }) => localPackage && !MARKET_CARDS.some(({ id }) => id === manifest.id))
+    .map(({ manifest }) => ({
+      id: manifest.id, accent: "var(--color-accent)",
+      authors: (manifest.authors ?? []).map((name) => ({ name, url: `https://github.com/${name}` })),
+    }));
   // The order as last drawn, so a card with a running job can keep its place.
   const [shown, setShown] = useState<readonly string[]>([]);
   const activeIds = new Set(Object.values(jobs).filter(isJobActive).map((job) => job.id));
-  const cards = orderMarketCards(MARKET_CARDS, isCardInstalled, activeIds, shown);
+  const cards = orderMarketCards([...MARKET_CARDS, ...imported], (id) =>
+    registry.installed[id]?.localPackage ? 1 : isCardEnabled(id) ? 0 : isCardInstalled(id) ? 2 : 3, activeIds, shown);
   if (cards.map(({ id }) => id).join() !== shown.join()) setShown(cards.map(({ id }) => id));
   return <section className="plugin-market" aria-label={t.title}>
     <header className="plugin-market__header">
       <p className="plugin-market__hint">{t.hint}</p>
+      <SettingsLinkButton disabled={importing} onClick={() => { void importZip(); }}>{text.importZip}</SettingsLinkButton>
       {packagesInstalled.length > 0 && <p className="plugin-market__updates" role="status">
         <SettingsLinkButton disabled={updates.checking} onClick={() => { void updates.check(); }}>{text.checkUpdate}</SettingsLinkButton>
         {updates.failure ? <span>{t.failure[updates.failure]}</span>
           : updates.versions && !packagesInstalled.some(({ id }) => newVersion(id)) && <span>{t.upToDate}</span>}
       </p>}
     </header>
+    {importError && <p className="plugins-settings__error" role="alert">{importError}</p>}
     <ul className="plugin-market__grid">
       {cards.map(({ id, accent, authors }) => {
-        const item = t.items[id];
         const isNative = isNativePluginId(id);
         const p = registry.installed[id];
+        const local = p?.localPackage === true;
+        const catalogItem: { name: string; description: string } | undefined = t.items[id as keyof typeof t.items];
+        const item = local ? { name: p.manifest.name[locale], description: p.manifest.description[locale] } : catalogItem;
+        if (!item) return null;
         const isInstalled = isCardInstalled(id);
         const isEnabled = isNative ? enabled[id] : isInstalled && p?.enabled === true;
         const inDevelopment = !isNative && !isInstalled && !MARKET_PACKAGES.some((plugin) => plugin.id === id);
         const status = live[id]?.status;
         const job = isNative ? undefined : jobs[id];
         const target = placed.find((plugin) => plugin.id === id);
-        const version = newVersion(id);
+        const version = local ? undefined : newVersion(id);
         const failure = job?.phase === "failed" ? pluginFailureCode(job.error) : error?.id === id ? error.code : undefined;
         const failed = job?.phase === "failed" || error?.id === id;
         const reason = failed ? (failure ? t.failure[failure] : t.operationFailed(item.name))
@@ -134,13 +159,14 @@ export function PluginMarket({ settings, onSettingsChange, onOpenSettings }: Plu
           else install(id);
         };
         return <PluginMarketCard key={id} name={item.name} description={item.description} accent={accent} authors={authors}
-          icon={<PluginIcon id={id} size={44} className="plugin-card__tile" />}
+          icon={<PluginIcon id={id} size={44} panelIcon={p?.manifest.panel?.icon} className="plugin-card__tile" />}
           onOpenSettings={target && isInstalled ? () => onOpenSettings(target) : undefined}
           update={!isNative && version ? { version, onUpdate: () => updatePackage(id) } : undefined}
           installed={isInstalled} enabled={isEnabled} inDevelopment={inDevelopment}
           job={isJobActive(job) ? job : undefined} switching={!isNative && switching === id}
           reason={reason}
-          onRetry={!isNative && job?.phase === "failed" ? () => changePackage(id, job.error === "plugin_uninstall_failed") : undefined}
+          onRetry={!isNative && job?.phase === "failed" && (!local || job.error === "plugin_uninstall_failed")
+            ? () => changePackage(id, job.error === "plugin_uninstall_failed") : undefined}
           onToggle={toggle} onChangeInstallation={changeInstallation} />;
       })}
     </ul>

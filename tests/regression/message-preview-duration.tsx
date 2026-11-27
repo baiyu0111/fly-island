@@ -5,6 +5,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { I18nProvider } from "../../src/i18n";
 import { DEFAULT_SETTINGS } from "../../src/features/appearance/settings";
 import { useIslandNotices } from "../../src/windows/island/useIslandNotices";
+import { CollapsedMessageContent } from "../../src/features/messages/CollapsedMessageContent";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 let seconds = 10;
@@ -15,6 +16,7 @@ let quiet = false;
 let tucked = false;
 let autoExpand = false;
 let gameShowNotices = false;
+let pluginAt = 0;
 const calls: string[] = [];
 const realNow = Date.now;
 const realTimeout = window.setTimeout;
@@ -39,12 +41,19 @@ mockIPC((command) => {
   if (command === "set_wechat_reminders_enabled") return wechat();
   if (command === "get_qq_mail_state") return [mail()];
   if (command === "request_qq_notification_access") return "allowed";
+  if (command === "get_plugins") return {
+    registry: { installed: { "water-reminder": { enabled: true } }, developerMode: false, indexUrl: "" },
+    live: pluginAt ? { "water-reminder": { status: "running", notifications: [{
+      id: "water", sourceId: "water-reminder", appName: "Water Reminder", icon: "bell", title: "",
+      body: "休息一下，喝口水吧。", receivedAt: pluginAt, action: null,
+    }] } } : {},
+  };
   return null;
 }, { shouldMockEvents: true });
 function Fixture() {
   notice = useIslandNotices({ ...DEFAULT_SETTINGS, messagePreviewSeconds: seconds, messageAutoExpand: autoExpand,
     messageExpandSeconds: 12, gameShowNotices, gameNoticeSeconds: 2, revealOnMessage: false }, { mode: "collapsed", isTucked: tucked, quiet });
-  return <div>{notice.qqNotifications.preview?.title}{notice.wechatReminders.preview?.source}{notice.qqMail.preview?.subject}</div>;
+  return <CollapsedMessageContent preview={notice.preview} enabled contentKey="idle">{null}</CollapsedMessageContent>;
 }
 const root = createRoot(document.getElementById("root")!);
 const render = () => act(async () => root.render(<I18nProvider><Fixture /></I18nProvider>));
@@ -110,6 +119,19 @@ try {
   check(shown().every(Boolean), "game notices work while tucked even with normal reveal disabled ");
   await advance(1);
   check(shown().every(value => !value), "game notices use their independent two-second duration");
+  quiet = false; tucked = false;
+  await render(); await advance(1);
+  pluginAt = now;
+  await act(async () => { await emit("plugins-changed", null); });
+  const banner = () => document.querySelector(".island__summary-layer:not(.island__summary-layer--outgoing)");
+  check(banner()?.querySelector(".message-plugin-bell") && banner()?.textContent === "休息一下，喝口水吧。",
+    "the plugin reminder shows a bell and only the reminder text");
+  await act(async () => { await emit("island-hover-changed", true); });
+  await advance(4_999);
+  check(notice.preview?.pluginIcon === "bell", "the bell reminder stays for five seconds");
+  await advance(1);
+  check(!notice.preview && !notice.hasMessagePreview && !banner()?.querySelector(".message-plugin-bell"),
+    "the reminder expires at five seconds even under the cursor");
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {
   checks.push(`FAIL ${String(error)}`);

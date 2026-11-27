@@ -17,6 +17,18 @@
   color: var(--color-text-subtle);
 }
 
+.settings-input--multiline {
+  height: auto;
+  resize: vertical;
+}
+
+.settings-input__count {
+  display: block;
+  color: var(--color-text-subtle);
+  text-align: end;
+  font-size: .85em;
+}
+
 .settings-input:hover {
   background: var(--color-white-a08);
 }

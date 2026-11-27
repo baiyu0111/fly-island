@@ -4,7 +4,6 @@ import { isPluginPanelIcon, type PluginPanelIcon } from "../../features/plugins/
 import type { MessageSource } from "../../features/messages/messagePreview";
 import { DEFAULT_SOURCE_ORDER } from "../../features/messages/sourceOrder.ts";
 import type { BuiltinPage, IslandPage, PluginPage } from "./types";
-import { PLUGIN_RUNTIME_ENABLED } from "../../features/releaseFlags.ts";
 
 /** A plugin's own page: its button in the header and the panel the page shows. */
 export type PluginPageInfo = {
@@ -31,7 +30,6 @@ export type IslandFeatures = {
   wechat: boolean;
   qqMail: boolean;
   telegram?: boolean;
-  plugin?: boolean;
   /** Office clients installed from the plugin market and switched on. */
   dingtalk?: boolean;
   feishu?: boolean;
@@ -86,7 +84,6 @@ export function isPageEnabled(page: IslandPage, features: IslandFeatures): boole
   if (isPluginPage(page)) return features.pluginPages?.some((info) => info.page === page) ?? false;
   return page === "qq"
     ? features.qq || features.wechat || features.qqMail || features.telegram === true || features.dingtalk === true || features.feishu === true || features.wecom === true
-      || (PLUGIN_RUNTIME_ENABLED && features.plugin === true)
     : features[page] === true;
 }
 
@@ -107,7 +104,7 @@ export function islandPageFor(page: IslandPage, features: IslandFeatures, clipbo
 
 /** `source` when it is on, otherwise the first message source that is (or `source` if none). */
 export function resolveMessageSource(source: MessageSource, features: IslandFeatures): MessageSource {
-  const enabled = (candidate: MessageSource) => (PLUGIN_RUNTIME_ENABLED || candidate !== "plugin") && features[candidate] === true;
+  const enabled = (candidate: MessageSource) => candidate !== "plugin" && features[candidate] === true;
   if (enabled(source)) return source;
-  return DEFAULT_SOURCE_ORDER.find(enabled) ?? (source === "plugin" && !PLUGIN_RUNTIME_ENABLED ? "qqMail" : source);
+  return DEFAULT_SOURCE_ORDER.find(enabled) ?? (source === "plugin" ? "qqMail" : source);
 }

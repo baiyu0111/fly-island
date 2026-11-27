@@ -117,15 +117,15 @@ The adapter namespaces IDs as `<plugin-id>/<session-id>` and reuses time filteri
 | `id` | string | 稳定事件 id，用于去重 / Stable event identity for deduplication |
 | `sourceId` | string | 插件内来源/会话标识 / Source or conversation within the plugin |
 | `appName` | string | 应用名称 / Application name |
-| `icon` | string | `plugin`、`wework`、`dingtalk`、`feishu`；其他值回退 Puzzle / Other values fall back to Puzzle |
+| `icon` | string | `bell`、`plugin`、`wework`、`dingtalk`、`feishu`；其他值回退 Puzzle / Other values fall back to Puzzle |
 | `title` | string | 标题/会话名，空时回退 appName / Title/conversation, falls back to appName if empty |
 | `body` | string | 简短消息摘要 / Short message summary |
 | `receivedAt` | i64 | 实际收到时间，旧消息不能每轮重写 / Actual arrival time, never rewritten on polling |
 | `action` | string? | 用户点击执行的动作 id / Action ID for a user click |
 
-消息页用现有 MessageCard，按 receivedAt 倒序。折叠预览共用 latestMessagePreview 仲裁，插件事件后 **8 秒**过期（当前固定值，与其他来源可调停留时长不同）。企业 IM 用宿主字母色块，不接受图片/URL 图标。重复发布保留原 id 和时间，不能轮询制造提醒，见[设计指南](design.md)。
+外部插件通知在收起的岛上预览。`bell` 显示摇铃与正文，**5 秒**后过期。其他图标沿用普通插件预览及宿主的时长规则。重复发布保留原 id 和时间。点击带有 `action` 的提醒会将动作交回插件。
 
-Messages use MessageCard sorted by receivedAt. Collapsed previews share latestMessagePreview arbitration and expire **8 seconds** after a plugin event (currently fixed, separate from other sources' configurable duration). Enterprise IM uses host letter badges, not image/URL icons. Republished messages keep their ID/time; never manufacture alerts on polling. See [design integration](design.md).
+External plugin notifications appear on the collapsed island. A `bell` notice shows a ringing bell and the body for **five seconds**. Other icons follow the host's ordinary plugin preview timing. Republished messages retain their IDs and timestamps. Clicking a notice with an `action` passes the action back to the plugin.
 
 ## Rust SDK / Rust SDK
 

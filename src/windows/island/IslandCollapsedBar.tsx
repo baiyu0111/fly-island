@@ -18,6 +18,7 @@ import type { LyricsSettings } from "../../features/media/lyrics/useLyrics";
 import type { LyricLine } from "../../features/media/lyrics/lrc";
 import { CollapsedMessageContent } from "../../features/messages/CollapsedMessageContent";
 import { MessageSourceIcon } from "../../features/messages/MessageSourceIcon";
+import { runPluginAction } from "../../features/plugins/api";
 import { MessageNoticeReader } from "../../features/messages/MessageNoticeReader";
 // After CollapsedMessageContent, matching the original stylesheet order.
 import { MusicWaveButton } from "../../features/media/MusicWaveButton";
@@ -159,7 +160,10 @@ export function IslandCollapsedBar({
   // Opens where the previewed message lives: the mail reader, or QQ / WeChat (else their page).
   const openPreview = (shown: MessagePreview) => {
     const source = shown.source;
-    if (source === "plugin") { onOpenMessages(source); return; }
+    if (source === "plugin") {
+      if (shown.pluginAction) void runPluginAction(shown.pluginAction.id, shown.pluginAction.action).catch(console.error);
+      return;
+    }
     if (source === "telegram") {
       if (telegram && shown.telegramId) {
         void telegram.openNotice(shown.telegramId).then((opened) => {

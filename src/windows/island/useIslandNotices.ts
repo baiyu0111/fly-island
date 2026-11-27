@@ -31,7 +31,8 @@ export function useIslandNotices(settings: IslandSettings, { mode, isTucked, qui
   // cursor nor slides back mid-read; not in game mode, where clicks pass through it.
   const latest = useLatestPreview(qqNotifications, wechatReminders, pluginPreview, qqMail, office.preview, telegram.preview);
   const preview = useHeldPreview(latest, !quiet, (held) =>
-    held.source !== "telegram" || telegram.snapshot.items.some(({ id }) => id === held.telegramId));
+    held.source !== "plugin" &&
+      (held.source !== "telegram" || telegram.snapshot.items.some(({ id }) => id === held.telegramId)));
   const hasMessagePreview = Boolean(
     qqNotifications.preview || wechatReminders.preview || qqMail.preview || pluginPreview || office.preview || telegram.preview || preview,
   );

@@ -158,7 +158,7 @@ if (!automated) {
       check(plugins.textContent?.includes("暂无插件") && Boolean(plugins.querySelector("svg.lucide-puzzle")),
         "The plugins page renders its installed section and puzzle empty state");
     } else {
-      const importZip = [...document.querySelectorAll(".plugins-settings button")].some((button) => button.textContent === TRANSLATIONS[locale].settings.plugins.importZip);
+      const importZip = [...document.querySelectorAll(".plugin-market__header button")].some((button) => button.textContent === TRANSLATIONS[locale].settings.plugins.importZip);
       check(document.querySelector(".plugin-development") && importZip === PLUGIN_MARKET_ENABLED && !document.querySelector(".plugins-settings details"),
         "The release shows its plugin guide and local ZIP import when the market is enabled");
     }

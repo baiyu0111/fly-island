@@ -3,7 +3,7 @@ import wechatIcon from "../../assets/brands/wechat.png";
 import qqMailIcon from "../../assets/brands/qq-mail.png";
 import { isOfficeSource, type MessageSource } from "./messagePreview";
 import { NativePluginIcon } from "../plugins";
-import { Puzzle } from "lucide-react";
+import { Bell, Puzzle } from "lucide-react";
 import "./MessageSourceIcon.css";
 
 const SOURCE_ICONS: Record<"qq" | "wechat" | "qqMail", string> = {
@@ -14,6 +14,7 @@ const SOURCE_ICONS: Record<"qq" | "wechat" | "qqMail", string> = {
 
 export function MessageSourceIcon({ source, icon, size = 16 }: { source: MessageSource; icon?: string; size?: number }) {
   if (source === "plugin") {
+    if (icon === "bell") return <Bell className="message-plugin-bell" size={size} aria-hidden="true" />;
     const badge = ({ wework: "W", dingtalk: "D", feishu: "F" } as Record<string, string>)[icon ?? ""];
     return badge ? <span className={`message-plugin-badge message-plugin-badge--${icon}`} style={{ width: size, height: size }} aria-hidden="true">{badge}</span> : <Puzzle size={size} aria-hidden="true" />;
   }

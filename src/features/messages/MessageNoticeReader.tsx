@@ -31,7 +31,7 @@ export function MessageNoticeReader({ preview, scrolls, drag, onOpen, onRetry }:
   return (
     <div className="message-notice" role="status" aria-live="polite" aria-label={t.messages.noticeReader(sender)}>
       <div className="message-notice__header">
-        <span className="message-notice__drag" {...drag}><MessageSourceIcon source={preview.source} size={16} /></span>
+        <span className="message-notice__drag" {...drag}><MessageSourceIcon source={preview.source} icon={preview.pluginIcon} size={16} /></span>
         <strong className="message-notice__sender">{sender}</strong>
         <button className="message-notice__open" type="button" aria-label={t.messages.noticeOpen(source)} title={t.messages.noticeOpen(source)}
           onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpen(); }}>

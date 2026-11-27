@@ -1,0 +1,35 @@
+{
+  "id": "water-reminder",
+  "name": { "zh-CN": "喝水提醒", "en": "Water Reminder" },
+  "description": {
+    "zh-CN": "在岛上定时提醒喝水，并随机显示一条文案。",
+    "en": "Get timed water reminders on the island with a randomly selected message."
+  },
+  "version": "0.2.0",
+  "apiVersion": 1,
+  "authors": ["baiyu0111"],
+  "runtime": { "command": "water-reminder.exe" },
+  "permissions": ["notifications"],
+  "contributes": ["notifications"],
+  "settings": [
+    {
+      "key": "interval-minutes",
+      "label": { "zh-CN": "提醒间隔（分钟）", "en": "Reminder interval (minutes)" },
+      "type": "number",
+      "default": "45",
+      "min": 1,
+      "max": 1440
+    },
+    {
+      "key": "messages",
+      "label": { "zh-CN": "提醒文案", "en": "Reminder messages" },
+      "description": {
+        "zh-CN": "每行一条，最多 20 条。清空并保存可恢复默认文案。",
+        "en": "One message per line, up to 20. Clear and save to restore the defaults."
+      },
+      "type": "multiline",
+      "max": 20,
+      "default": "休息一下，喝口水吧。\n水杯在手边吗？现在喝两口。\n手头的事先放一放，记得喝水。\n给自己半分钟，起身倒杯水。\n又到了喝水时间，补点水再继续。"
+    }
+  ]
+}

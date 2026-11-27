@@ -15,8 +15,8 @@ test("official market packages keep their entries with developer mode off", () =
     agents: false, translation: false, qq: false, wechat: false, qqMail: false, plugin: false };
   assert.equal(isPageEnabled("qq", features), false);
   assert.equal(resolveMessageSource("plugin", { ...features, wechat: true }), "wechat");
-  assert.equal(isPageEnabled("qq", { ...features, plugin: true }), true);
-  assert.equal(resolveMessageSource("plugin", { ...features, plugin: true }), "plugin");
+  assert.equal(isPageEnabled("qq", { ...features, plugin: true }), false);
+  assert.equal(resolveMessageSource("plugin", { ...features, plugin: true }), "qqMail");
   for (const autoCopyOtp of [true, false]) {
     assert.equal(normalizeSettings({ autoCopyOtp }).autoCopyOtp, autoCopyOtp);
   }

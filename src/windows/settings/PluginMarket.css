@@ -6,9 +6,14 @@
 
 .plugin-market__header {
   display: grid;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 var(--space-md);
   padding: 0 var(--space-xs);
 }
+
+.plugin-market__header > .settings-link-button { justify-self: end; white-space: nowrap; }
+.plugin-market__header > .plugin-market__updates { grid-column: 1 / -1; }
 
 .plugin-market__hint {
   margin: 0;

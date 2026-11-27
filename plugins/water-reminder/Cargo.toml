@@ -1,0 +1,9 @@
+[package]
+name = "water-reminder"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+fly-island-plugin-sdk = { path = "../sdk" }
+getrandom = "0.2"

@@ -268,14 +268,20 @@ fn market_host_imports_a_standalone_zip_without_an_index() {
     let root = temporary("local-package");
     let host = Host::market(root.clone(), None).unwrap();
     let package = root.join("water-reminder.zip");
-    let bytes = include_bytes!("../../../plugins/water-reminder/water-reminder-0.1.0-windows-x86_64.zip");
+    let bytes = include_bytes!("../../../plugins/water-reminder/water-reminder-0.2.0-windows-x86_64.zip");
+    let previous = include_bytes!("../../../plugins/water-reminder/water-reminder-0.1.0-windows-x86_64.zip");
+    std::fs::write(&package, previous).unwrap();
+    host.import_package(&package).unwrap();
+    host.setting("water-reminder", "messages", json!("Keep this reminder")).unwrap();
     std::fs::write(&package, bytes).unwrap();
     assert_eq!(host.import_package(&package).unwrap(), "water-reminder");
     let plugin = &host.public_snapshot().registry.installed["water-reminder"];
     assert!(plugin.local_package && !plugin.enabled && !plugin.development);
     assert_eq!(plugin.manifest.authors, ["baiyu0111"]);
+    assert_eq!(plugin.settings["messages"], "Keep this reminder");
     assert!(plugin.directory.join("water-reminder.exe").is_file());
     host.setting("water-reminder", "interval-minutes", json!("1")).unwrap();
+    assert!(host.setting("water-reminder", "messages", json!("Too many\n".repeat(21))).is_err());
     host.enable("water-reminder", true).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !host.public_snapshot().live.get("water-reminder").is_some_and(|plugin| plugin.status == "running") {

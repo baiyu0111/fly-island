@@ -23,7 +23,6 @@ export type PlacedPlugin = {
 export function fallbackPlacement(manifest: Pick<PluginManifest, "contributes">): PluginSettingsPlacement {
   const contributes = (name: string) => manifest.contributes.includes(name);
   if (contributes("quota") || contributes("sessions")) return { placement: "agentSessions" };
-  if (contributes("notifications")) return { placement: "messages" };
   return { placement: "standalone" };
 }
 

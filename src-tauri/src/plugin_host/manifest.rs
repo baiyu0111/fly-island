@@ -156,6 +156,11 @@ impl Setting {
         match self.kind.as_str() {
             "toggle" => value.is_boolean(),
             "text" | "secret" => value.as_str().is_some_and(|s| s.len() <= 8192),
+            "multiline" => value.as_str().is_some_and(|text| {
+                self.max.is_some_and(|max| (1..=100).contains(&max)
+                    && text.lines().filter(|line| !line.trim().is_empty()).count() <= max as usize)
+                    && text.len() <= 8192
+            }),
             "number" => value.as_str().is_some_and(|s| {
                 !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
                     && s.parse::<u32>().ok().is_some_and(|n| {

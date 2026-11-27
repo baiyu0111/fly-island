@@ -216,7 +216,8 @@
 - 版本、运行状态和权限标签放在插件设置所在页面 / 分组的最后一行。
 - 插件停用或卸载时，它的栏目或分组消失；正停在它的独立栏目时回到插件页。
 - **新增插件必须在目录（`features/plugins/native/catalog.ts`）里声明 `settings`**（内置插件和打包市场插件都要，类型上是必填项）。设置面板和侧栏只按声明渲染，不写按插件 id 分支的代码。
-- 开发者模式下加载、目录里没有的插件按清单的 `contributes` 归类：含 `quota` 或 `sessions` → AI 会话；否则含 `notifications` → 消息；否则独立栏目。
+- 未收录的外部插件按清单的 `contributes` 归类。含 `quota` 或 `sessions` 的插件进入 AI 会话，其余插件使用独立设置栏目。
+- 「设置 → 插件」右上角提供「导入 ZIP」。导入的插件沿用同一网格中的卡片，排在其他已启用的插件之后。
 - 外部进程插件的设置项来自清单 `settings`，仍用 `PluginSettingRow` / `PluginNumberSettingRow` 渲染，归类只改位置，不改协议。
 
 ### 图标

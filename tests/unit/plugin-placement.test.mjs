@@ -42,7 +42,7 @@ test("a plugin that is off or absent has no page", () => {
 test("a plugin outside the catalog goes by what it contributes", () => {
   assert.equal(fallbackPlacement({ contributes: ["quota", "notifications"] }).placement, "agentSessions");
   assert.equal(fallbackPlacement({ contributes: ["sessions"] }).placement, "agentSessions");
-  assert.equal(fallbackPlacement({ contributes: ["notifications"] }).placement, "messages");
+  assert.equal(fallbackPlacement({ contributes: ["notifications"] }).placement, "standalone");
   assert.equal(fallbackPlacement({ contributes: ["panel"] }).placement, "standalone");
   assert.equal(externalPlacement("eye-care", { contributes: ["quota"] }).placement, "standalone");
   const placed = placedPlugins(none, { "zeta-tool": plugin("zeta-tool"), "alpha-tool": plugin("alpha-tool") });

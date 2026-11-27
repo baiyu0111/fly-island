@@ -19,11 +19,14 @@ export type MessagePreview = {
   wechatMessageId?: string;
   telegramId?: string;
   otpCode?: string | null;
+  pluginIcon?: string;
+  pluginAction?: { id: string; action: string };
 };
 
 export const MESSAGE_SOURCE_LABELS: Record<MessageSource, string> = zhCN.messages.sourceLabels;
 
 export function messagePreviewText(preview: MessagePreview, copy: Translations["messages"] = zhCN.messages): string {
+  if (preview.source === "plugin" && preview.pluginIcon === "bell") return preview.body.trim() || preview.title.trim();
   if (preview.source === "wechat" && !preview.title.trim()) return copy.wechatPreview;
   if (isOfficeSource(preview.source)) return copy.newMessage;
   if (preview.source === "qqMail") return preview.otpCode

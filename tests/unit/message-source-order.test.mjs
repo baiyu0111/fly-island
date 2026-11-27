@@ -5,7 +5,8 @@ import { normalizeInstalledNativePlugins } from "../../src/features/plugins/nati
 
 test("saved tab orders drop unknown sources and gain new ones at the end", () => {
   assert.deepEqual(normalizeSourceOrder(undefined), DEFAULT_SOURCE_ORDER);
-  assert.deepEqual(normalizeSourceOrder(["qqMail", "bogus", "qqMail", "qq"]).slice(0, 3), ["qqMail", "qq", "wechat"]);
+  assert.deepEqual(normalizeSourceOrder(["qqMail", "plugin", "qqMail", "qq"]).slice(0, 3), ["qqMail", "qq", "wechat"]);
+  assert.equal(normalizeSourceOrder(["plugin"]).includes("plugin"), false);
   assert.equal(normalizeSourceOrder(["qq"]).length, DEFAULT_SOURCE_ORDER.length);
 });
 
