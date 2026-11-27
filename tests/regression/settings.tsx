@@ -8,7 +8,7 @@ import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
 import { settingsCategoryFor } from "../../src/windows/settings/categories";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../src/i18n";
 import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls, translationShortcutCalls } from "./settingsMocks";
 import { checkAppearance, prepareColorRegression } from "./settingsAppearance";
 import { checkQuotaSettings } from "./settingsQuota";
@@ -19,7 +19,7 @@ import { checkTodoFileSync } from "./settingsTodoFileSync";
 import { checkMessagePreview } from "./settingsMessagePreview";
 import { checkMusicShortcuts } from "./settingsMusicShortcuts";
 import { checkClockWeatherSettingsPage, prepareClockWeatherSettings } from "./clockWeatherSettings";
-import { PLUGINS_ENABLED } from "../../src/features/releaseFlags.ts";
+import { PLUGIN_MARKET_ENABLED, PLUGINS_ENABLED } from "../../src/features/releaseFlags.ts";
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });
@@ -31,7 +31,6 @@ const restore = () => {
   for (const [key, value] of original) localStorage.setItem(key, value);
 };
 window.addEventListener("beforeunload", restore);
-
 const locale = query.get("locale") === "en" ? "en" : "zh-CN";
 localStorage.setItem(LOCALE_STORAGE_KEY, locale);
 // The checks below expect a customized look plus a General page choice that a reset must keep.
@@ -153,14 +152,15 @@ if (!automated) {
     check(settingsCategoryFor("sounds") === "agents" && settingsCategoryFor("agentAlerts") === "agents" && settingsCategoryFor("agentApprovals") === "agents"
       && settingsCategoryFor("shelf") === "clipboard" && settingsCategoryFor("weather") === "clockWeather", "Old names of merged pages open the page they became");
     if (query.has("clockWeather")) await checkClockWeatherSettingsPage(locale, openPage, click, check);
+    await openPage("plugins");
     if (PLUGINS_ENABLED) {
-      await openPage("plugins");
       const plugins = element(".editor-panel .plugins-settings");
       check(plugins.textContent?.includes("暂无插件") && Boolean(plugins.querySelector("svg.lucide-puzzle")),
         "The plugins page renders its installed section and puzzle empty state");
     } else {
-      await openPage("plugins");
-      check(document.querySelector(".plugin-development") && !document.querySelector(".plugins-settings"), "The release shows the plugin guide without runtime controls");
+      const importZip = [...document.querySelectorAll(".plugins-settings button")].some((button) => button.textContent === TRANSLATIONS[locale].settings.plugins.importZip);
+      check(document.querySelector(".plugin-development") && importZip === PLUGIN_MARKET_ENABLED && !document.querySelector(".plugins-settings details"),
+        "The release shows its plugin guide and local ZIP import when the market is enabled");
     }
     await checkAppearance(check);
     const materialButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent === label);
