@@ -19,7 +19,7 @@ use windows::UI::Notifications::Management::{
 };
 
 use history::NotificationBuffer;
-use launcher::{activate_existing_qq, qq_executable};
+use launcher::{open_qq_client, qq_executable};
 use listener::monitor;
 
 
@@ -249,7 +249,7 @@ fn publish(
 
 #[tauri::command]
 pub async fn open_qq() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| activate_existing_qq(&qq_executable()?))
+    tauri::async_runtime::spawn_blocking(|| open_qq_client(&qq_executable()?))
         .await
         .map_err(|error| format!("打开 QQ 的线程失败：{error}"))?
 }

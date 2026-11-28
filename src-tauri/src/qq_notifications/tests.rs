@@ -1,6 +1,6 @@
 use super::history::{NotificationBuffer, MAX_ITEMS};
 use super::launcher::{
-    activate_existing_qq, existing_qq_windows, preferred_qq_window, qq_executable, QQWindow,
+    existing_qq_windows, open_qq_client, preferred_qq_window, qq_executable, QQWindow,
 };
 use super::listener::{read_notifications, registration_error, should_repair_registration};
 use super::*;
@@ -86,7 +86,7 @@ fn foreground_main_is_preferred_over_a_larger_preloaded_window() {
 }
 
 #[test]
-#[ignore = "Invokes QQ's tray double-click handler and verifies the original main process"]
+#[ignore = "Activates the installed QQ client and verifies the original main process"]
 fn window_activation_reuses_the_existing_qq_process() {
     let executable = qq_executable().unwrap();
     let before = existing_qq_windows(&executable).unwrap();
@@ -101,7 +101,7 @@ fn window_activation_reuses_the_existing_qq_process() {
     }
     assert_ne!(expected_process, 0);
     for _ in 0..2 {
-        let result = activate_existing_qq(&executable);
+        let result = open_qq_client(&executable);
         assert!(
             result
                 .as_ref()

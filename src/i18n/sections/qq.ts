@@ -12,6 +12,7 @@ export type QqText = {
   retryLabel: string;
   recent: string;
   open: string;
+  clickToOpen: string;
   refresh: string;
   clear: string;
   list: string;
@@ -40,6 +41,7 @@ export const zhCN: QqText = {
   retryLabel: "重试 QQ 通知授权",
   recent: "QQ 最近通知",
   open: "打开 QQ",
+  clickToOpen: "点击打开 QQ",
   refresh: "刷新 QQ 通知状态",
   clear: "清空岛内 QQ 通知",
   list: "最近收到的 QQ 通知",
@@ -68,6 +70,7 @@ export const en: QqText = {
   retryLabel: "Retry QQ notification authorization",
   recent: "Recent QQ notifications",
   open: "Open QQ",
+  clickToOpen: "Click to open QQ",
   refresh: "Refresh QQ notifications",
   clear: "Clear QQ notifications in the island",
   list: "Recently received QQ notifications",

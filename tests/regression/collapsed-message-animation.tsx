@@ -83,6 +83,7 @@ let changeAgentsEnabled: (enabled: boolean) => void;
 let changeAutoCopy: (enabled: boolean) => void;
 let changeNotice: (notice: NoticeSize | null) => void;
 let openedPage: string | null = null;
+let startsWindowDrag = 0;
 
 function Fixture() {
   const [mode, setMode] = useState<IslandMode>("collapsed");
@@ -119,7 +120,7 @@ function Fixture() {
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: agentsEnabled, translation: false, pluginPages: [] }}
       shelfCount={null}
       onOpenPage={(page) => { openedPage = page; }} onOpenMessages={(source) => { openedPage = source; }}
-      onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => setMode("collapsed")}
+      onPageChange={() => {}} onWindowDragStart={() => { startsWindowDrag++; }} onCollapse={() => setMode("collapsed")}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => setTucked(true)} onContextTuck={() => setTucked(true)} onReveal={() => setTucked(false)}>
       <span>待办清单</span>
     </IslandShell>
@@ -240,6 +241,22 @@ async function runChecks() {
     await notify("wechat");
     await act(async () => button().click());
     check(commands.includes("open_wechat"), "点击普通提醒打开微信主窗口");
+    await act(async () => changeNotice({ width: 516, height: 150, scrolls: true, reader: true }));
+    await notify("qq", true);
+    const readerIcon = document.querySelector<HTMLButtonElement>(".message-notice__source");
+    check(readerIcon?.querySelector(".message-brand-icon--qq"), "长 QQ 通知的来源图标可点击");
+    const qqOpens = commands.filter((command) => command === "open_qq").length;
+    readerIcon!.setPointerCapture = () => {};
+    await act(async () => {
+      const pointer = { bubbles: true, pointerId: 1, button: 0, buttons: 1 };
+      readerIcon!.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: 10 }));
+      readerIcon!.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: 16 }));
+      readerIcon!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    });
+    check(startsWindowDrag === 1 && commands.filter((command) => command === "open_qq").length === qqOpens, "拖动长通知图标只移动岛屿");
+    await act(async () => readerIcon!.click());
+    check(commands.filter((command) => command === "open_qq").length === qqOpens + 1, "点击长通知图标打开 QQ");
+    await act(async () => changeNotice(null));
     window.matchMedia = matchMedia;
     await act(async () => button().click());
     check(openedPage === "todo", "恢复后点击原文字仍打开待办");
@@ -252,7 +269,9 @@ async function runChecks() {
     check(document.querySelector(".island")!.getAttribute("aria-label")?.includes("Claude Code"), "无障碍标签说明是哪个 Agent");
     await notify("qq");
     check(incoming().querySelector(".island-message-preview") && !incoming().querySelector(".island__agent-session"), "消息预览优先于 Agent 标题");
-    await act(async () => button().click());
+    const previousQQOpens = commands.filter((command) => command === "open_qq").length;
+    await act(async () => incoming().querySelector<HTMLElement>(".message-brand-icon--qq")!.click());
+    check(commands.filter((command) => command === "open_qq").length === previousQQOpens + 1, "点击折叠岛 QQ 图标打开 QQ");
     await settle();
     check(incoming().querySelector(".agent-provider-icon--claudeCode"), "预览结束后回到 Agent 标题");
     await act(async () => changeAgent({ provider: "codex", label: "Codex", title: "恢复 Windows 发布机环境" }));

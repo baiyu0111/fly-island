@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ArrowUpRight, CheckCheck, KeyRound, Power, RefreshCw, Settings2 } from "lucide-react";
 import { useMessageCardExit } from "../useMessageCardExit";
 import { MessageSourceIcon } from "../MessageSourceIcon";
+import "../wechat/WeChatReminders.css";
 import "./QQNotifications.css";
 import type { QQNotificationsController } from "./useQQNotifications";
 
@@ -49,14 +50,22 @@ export function QQNotificationPanel({ controller, navigation }: { controller: QQ
         </div>
       </header>
       {error && <p className="qq-panel__error" role="alert">{error}</p>}
-      <div className="qq-panel__list message-card-list" role="list" aria-label={t.qq.list} aria-busy={busy}>
-        {displayed.items.length === 0 ? (
-          <div className="qq-panel__empty" role="status"><span className="message-empty-icon"><MessageSourceIcon source="qq" size={28} /></span><span>{t.common.noMessages}</span></div>
-        ) : displayed.items.map((item) => (
-          <MessageCard key={item.id} source="qq" messageId={item.id} name={item.title} timestamp={item.createdAt} body={item.body}
-            leaving={displayed.leaving} disabled={busy || displayed.leaving} ariaLabel={t.qq.openNotification(item.title)} onOpen={() => void openQQ(item.title)} />
-        ))}
-      </div>
+      {displayed.items.length > 0 ? (
+        <div className="qq-panel__list message-card-list" role="list" aria-label={t.qq.list} aria-busy={busy}>
+          {displayed.items.map((item) => (
+            <MessageCard key={item.id} source="qq" messageId={item.id} name={item.title} timestamp={item.createdAt} body={item.body}
+              leaving={displayed.leaving} disabled={busy || displayed.leaving} ariaLabel={t.qq.openNotification(item.title)} onOpen={() => void openQQ(item.title)} />
+          ))}
+        </div>
+      ) : (
+        <div className="qq-panel__empty">
+          <button className="wechat-launch" type="button" aria-label={t.qq.open} disabled={busy} onClick={() => void openQQ()}>
+            <span className="wechat-launch__icon"><MessageSourceIcon source="qq" size={30} /></span>
+            <span className="wechat-launch__state" role="status">{t.common.noMessages}</span>
+            <span className="wechat-launch__hint">{t.qq.clickToOpen}</span>
+          </button>
+        </div>
+      )}
     </section>
   );
 }

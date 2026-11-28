@@ -361,6 +361,10 @@ export function IslandCollapsedBar({
     </div>
     <CollapsedPresence className="island__collapsed island__collapsed--notice" animate={animateWidth}>
       {reader && preview && noticeReader && <MessageNoticeReader preview={preview} scrolls={noticeReader.scrolls} onOpen={() => openPreview(preview)}
+        onOpenIcon={(event) => {
+          event.stopPropagation();
+          if (event.detail === 0 || !didDragRef.current) openPreview(preview);
+        }}
         onRetry={qqMail.retryPreviewContent}
         drag={{ onPointerDown: prepareWindowDrag, onPointerMove: handleWindowDragMove, onPointerUp: cancelWindowDrag, onPointerCancel: cancelWindowDrag }} />}
     </CollapsedPresence>

@@ -4,9 +4,14 @@
   object-fit: contain;
 }
 
-.message-brand-icon--wechat {
+.message-brand-icon:is(.message-brand-icon--qq, .message-brand-icon--wechat) {
   border-radius: var(--corner-xs);
   corner-shape: var(--corner-shape);
+}
+
+:is(.island-message-preview, .message-notice__header) .message-brand-icon:is(.message-brand-icon--qq, .message-brand-icon--wechat) {
+  background: rgba(var(--overlay-rgb), .06);
+  box-shadow: 0 0 0 1px rgba(var(--overlay-rgb), .1), 0 2px 4px rgba(0, 0, 0, .2);
 }
 .message-plugin-badge { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 4px; font: 600 11px/1 system-ui; color: white; background: #1685ef; }
 .message-plugin-badge--feishu { background: #3370ff; }

@@ -40,6 +40,7 @@ let telegram = { revision, enabled: true, status: "listening", error: null,
   items: ["tg-1", "tg-2"].map((id) => ({ id, title: "项目群", body: id, createdAt: Date.now() })) };
 const telegramOpened: unknown[] = [];
 let telegramAppOpened = 0;
+let qqAppOpened = 0;
 let telegramAvailable = false;
 let failMail = true;
 const marked: string[] = [];
@@ -50,7 +51,8 @@ mockIPC(async (command, payload) => {
   if (command === "request_qq_notification_access") return "allowed";
   if (command === "set_qq_notifications_enabled" || command === "get_qq_notification_state") return qq;
   if (command === "set_wechat_reminders_enabled" || command === "get_wechat_reminder_state") return wechat;
-  if (command === "open_qq" || command === "open_wechat_conversation") return command === "open_qq" ? null : true;
+  if (command === "open_qq") { qqAppOpened++; return null; }
+  if (command === "open_wechat_conversation") return true;
   if (command === "dismiss_qq_contact") return (qq = { ...qq, revision: ++revision, items: qq.items.filter((item) => item.title !== args.title) });
   if (command === "dismiss_wechat_conversation") {
     const contact = wechat.messages.find((item) => item.id === args.messageId)?.contact;
@@ -169,11 +171,25 @@ try {
     await act(async () => action(clearLabel).click());
     await settle();
     check(action(clearLabel).disabled && document.querySelector(".qq-panel__empty") && !document.querySelector(".lucide-trash-2"), "QQ clears to its empty state with a single disabled bulk action");
+    const qqLaunch = document.querySelector<HTMLButtonElement>(".qq-panel__empty button");
+    const qqTile = qqLaunch?.querySelector(".wechat-launch__icon");
+    check(qqTile?.querySelector(".message-brand-icon--qq") && qqLaunch?.textContent?.includes(en ? "Click to open QQ" : "点击打开 QQ"),
+      "The empty QQ icon is an app launcher with a localized hint");
+    const qqTileBounds = qqTile!.getBoundingClientRect();
+    const opensBefore = qqAppOpened;
+    await act(async () => qqLaunch!.click());
+    check(qqAppOpened === opensBefore + 1, "Clicking the QQ icon calls the desktop opener");
     await act(async () => setSource("wechat"));
     await act(async () => action(clearLabel).click());
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) check(document.querySelector(".message-card--leaving"), "WeChat preview cards play their exit");
     await settle();
     check(action(clearLabel).disabled && document.querySelector(".wechat-launch"), "WeChat clears pending reminder and previews");
+    const wechatTile = document.querySelector(".wechat-launch__icon")!;
+    const wechatTileBounds = wechatTile.getBoundingClientRect();
+    check(qqTileBounds.width === wechatTileBounds.width && qqTileBounds.height === wechatTileBounds.height
+      && Math.abs(qqTileBounds.left - wechatTileBounds.left) < 1 && Math.abs(qqTileBounds.top - wechatTileBounds.top) < 1
+      && getComputedStyle(wechatTile).boxShadow !== "none",
+      "QQ and WeChat use the same launcher tile with a visible edge and shadow");
     await act(async () => {
       wechat = { ...wechat, revision: ++revision, pending: true, lastAttentionAt: Date.now() + 1 };
       await emit("wechat-reminder-changed", { snapshot: wechat, windowVisible: true });

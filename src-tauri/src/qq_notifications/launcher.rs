@@ -4,6 +4,7 @@ use crate::messenger_activation::{activate_existing_window, is_interactive_windo
 use crate::win32::{self, process, registry};
 use std::{
     path::{Path, PathBuf},
+    process::Command,
     thread,
     time::{Duration, Instant},
 };
@@ -109,19 +110,25 @@ pub(super) fn existing_qq_windows(executable: &Path) -> Result<QQWindowSearch<'_
     Ok(search)
 }
 
-pub(super) fn activate_existing_qq(executable: &Path) -> Result<(), String> {
+pub(super) fn open_qq_client(executable: &Path) -> Result<(), String> {
     let search = existing_qq_windows(executable)?;
-    let original = preferred_qq_window(&search.windows, win32::window::foreground_window())
-        .ok_or_else(|| {
-            if search.running {
-                "QQ 已在运行，但未找到可用的主窗口，请从系统托盘打开 QQ。"
-            } else {
-                "未找到正在运行的 QQ 窗口，请先打开并登录桌面版 QQ。"
-            }
-            .to_string()
-        })?;
+    let foreground = win32::window::foreground_window();
+    let Some(original) = preferred_qq_window(&search.windows, foreground) else {
+        if search.running || process::running_executable(&["QQ.exe"]).is_some() {
+            return Err("QQ 已在运行，但未找到可用的主窗口，请从系统托盘打开 QQ。".into());
+        }
+        let mut command = Command::new(executable);
+        if let Some(folder) = executable.parent() {
+            command.current_dir(folder);
+        }
+        return command.spawn().map(|_| ()).map_err(|error| format!("无法启动 QQ：{error}"));
+    };
     let expected_process = original.process_id;
     win32::window::allow_set_foreground_window(expected_process);
+    // A shown QQ window is already ready. Its tray gesture is only needed to restore hidden UI.
+    if is_interactive_window(original.handle) && win32::window::force_foreground(original.handle) {
+        return Ok(());
+    }
     let mut trays = search
         .tray_windows
         .iter()
