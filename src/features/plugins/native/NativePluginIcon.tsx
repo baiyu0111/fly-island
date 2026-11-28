@@ -1,4 +1,5 @@
 import batteryIcon from "../../../assets/plugins/battery.svg";
+import relayIcon from "../../../assets/plugins/relay.svg";
 import dingtalkIcon from "../../../assets/brands/dingtalk.svg";
 import feishuIcon from "../../../assets/brands/feishu.svg";
 import wecomIcon from "../../../assets/brands/wecom.svg";
@@ -19,6 +20,7 @@ import "./NativePluginIcon.css";
 
 // Every market plugin has a full-colour app icon: the brand's own mark, or one drawn here (assets/plugins).
 const APP_ICONS: Readonly<Record<MarketPluginId, string>> = {
+  relay: relayIcon,
   dingtalk: dingtalkIcon,
   feishu: feishuIcon,
   wecom: wecomIcon,

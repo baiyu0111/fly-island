@@ -17,7 +17,7 @@ test("every catalog plugin declares where its settings go, or that it has none",
 test("built-in plugins go by their kind of feature", () => {
   const placed = placedPlugins(Object.fromEntries(NATIVE_PLUGIN_IDS.map((id) => [id, true])), {});
   for (const id of ["dingtalk", "feishu", "wecom"]) assert.equal(page(placed, id).category, "messages", id);
-  for (const id of ["cursor", "kimiCode", "codebuddy", "antigravity", "zcode", "hermes"]) assert.equal(page(placed, id).category, "agents", id);
+  for (const id of ["cursor", "kimiCode", "codebuddy", "antigravity", "zcode", "hermes", "relay"]) assert.equal(page(placed, id).category, "agents", id);
   assert.equal(page(placed, "clockWeather").category, "clockWeather");
   assert.equal(page(placed, "battery").category, "battery");
   assert.equal(page(placed, "calendarMarks"), undefined);
