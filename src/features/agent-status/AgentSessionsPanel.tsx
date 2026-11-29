@@ -129,7 +129,8 @@ export function AgentSessionsPanel({
     const opening = session.pluginId ? (session.pluginAction ? runPluginAction(session.pluginId, session.pluginAction).then(() => true) : Promise.resolve(false)) : focusAgentWindow(session.provider, session.cwd, session.title, session.remoteHost ? "" : session.sessionId);
     void opening
       .then((found) => {
-        if (!found) setNotFoundId(session.sessionId);
+        if (found) reveal?.dismiss();
+        else setNotFoundId(session.sessionId);
       })
       .catch((error) => {
         console.error("Failed to focus the agent window", error);

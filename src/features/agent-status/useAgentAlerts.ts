@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { detectAlerts, phasesOf, takeDueReminders, trackWaiting, type AgentAlert, type AgentAlertKind, type AgentAlertKinds, type SessionPhases, type WaitingReminders } from "./alerts";
 import { announceTiming, emptyAnnounced, isUsersTurn, settledFinishes, settledWaits } from "./announce";
 import { agentSessionsInFront, type AgentSessionSummary } from "./api";
@@ -10,6 +10,8 @@ export { alertKindsOf } from "./alerts";
 const HOVER_RETRY_MS = 1000;
 /** How often sessions waiting on the user are checked for a reminder. */
 const REMIND_CHECK_MS = 5000;
+/** A one-session alert remains bounded after the user takes over the Agent page. */
+export const MAX_ALERT_REVEAL_MS = 10 * 60 * 1000;
 
 /**
  * The session an alert opened the Agent page for, which the page then shows alone. `session` is
@@ -24,6 +26,8 @@ export type AlertedSession = {
   rowHeight: number;
   /** For the page to report the row's height when it renders or changes. */
   measure: (rowHeight: number) => void;
+  /** Dismiss this session alert after its window opened successfully. */
+  dismiss: () => void;
 };
 
 /** A row with a two-line reply (AgentSessionsPanel.css), until the card has measured its own. */
@@ -56,8 +60,8 @@ type AgentAlertOptions = {
  * user's own finished tasks, lasting waits and real questions pop up (announce.ts).
  * Returns the session the page shows alone while the alert lasts: until the island collapses,
  * leaves the Agent page, or the user presses anywhere but the session's row (the page header's
- * Agent button, say), which brings back the whole list. With `remindAfterMs`, a session still
- * waiting on the user that long after it started waiting pops up once more.
+ * Agent button, say), which brings back the whole list. The one-session view has a 10-minute
+ * maximum lifetime after the user takes over; `remindAfterMs` can separately repeat a waiting alert.
  */
 export function useAgentAlerts({ sessions, kinds, durationMs, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, remindAfterMs = 0, onRemind, looked }: AgentAlertOptions) {
   const [alerted, setAlerted] = useState<Pick<AlertedSession, "key" | "kind" | "session"> | null>(null);
@@ -65,31 +69,52 @@ export function useAgentAlerts({ sessions, kinds, durationMs, canAlert, isOpenOn
   const phasesRef = useRef<SessionPhases | null>(null);
   const openedByAlertRef = useRef(false);
   const closeTimerRef = useRef<number | undefined>(undefined);
+  const revealTimerRef = useRef<number | undefined>(undefined);
+  const alertedRef = useRef<Pick<AlertedSession, "key" | "kind" | "session"> | null>(null);
   // Read inside timers and the in-front check, which outlive a render.
   const latest = useRef({ durationMs, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, onRemind, looked });
   useLayoutEffect(() => {
     latest.current = { durationMs, canAlert, isOpenOnAgents, isCollapsed, onOpen, onClose, onRemind, looked };
   });
+  useLayoutEffect(() => {
+    alertedRef.current = alerted;
+  }, [alerted]);
+
+  const dismissAlert = useCallback((key: string, closeIsland = false) => {
+    if (alertedRef.current?.key !== key) return;
+    alertedRef.current = null;
+    window.clearTimeout(closeTimerRef.current);
+    window.clearTimeout(revealTimerRef.current);
+    openedByAlertRef.current = false;
+    setAlerted(null);
+    if (closeIsland && latest.current.isOpenOnAgents) latest.current.onClose();
+  }, []);
 
   useEffect(() => {
     // A press inside the panel means the user took it over: it no longer closes by itself, and
     // anywhere but the alerted row it is the whole Agent page again.
     const keepOpen = (event: PointerEvent) => {
-      openedByAlertRef.current = false;
-      window.clearTimeout(closeTimerRef.current);
-      if (!(event.target instanceof Element && event.target.closest(".agent-sessions__list"))) setAlerted(null);
+      const inSessionList = event.target instanceof Element && event.target.closest(".agent-sessions__list");
+      const current = alertedRef.current;
+      if (current && !inSessionList) dismissAlert(current.key);
+      else {
+        openedByAlertRef.current = false;
+        window.clearTimeout(closeTimerRef.current);
+      }
     };
     window.addEventListener("pointerdown", keepOpen, true);
     return () => {
       window.removeEventListener("pointerdown", keepOpen, true);
       window.clearTimeout(closeTimerRef.current);
+      window.clearTimeout(revealTimerRef.current);
     };
-  }, []);
+  }, [dismissAlert]);
 
   useEffect(() => {
     if (isCollapsed) {
       openedByAlertRef.current = false;
       window.clearTimeout(closeTimerRef.current);
+      window.clearTimeout(revealTimerRef.current);
     }
   }, [isCollapsed]);
 
@@ -100,7 +125,11 @@ export function useAgentAlerts({ sessions, kinds, durationMs, canAlert, isOpenOn
   useEffect(() => {
     const collapsedNow = isCollapsed && wasExpandedRef.current;
     wasExpandedRef.current = !isCollapsed;
-    if (collapsedNow || leftAgentPage) setAlerted(null);
+    if (collapsedNow || leftAgentPage) {
+      window.clearTimeout(revealTimerRef.current);
+      alertedRef.current = null;
+      setAlerted(null);
+    }
   }, [isCollapsed, leftAgentPage]);
 
   /** Shows the newest of `alerts` whose window is not in front; `onShown` hears about each such alert first. */
@@ -129,7 +158,13 @@ export function useAgentAlerts({ sessions, kinds, durationMs, canAlert, isOpenOn
         // Leave a panel the user opened alone; an alert's own panel just stays open longer.
         if (!(current.isCollapsed || openedByAlertRef.current)) return;
         const newest = shown[shown.length - 1];
-        setAlerted({ key: sessionKey(newest.session), kind: newest.kind, session: newest.session });
+        const nextAlert = { key: sessionKey(newest.session), kind: newest.kind, session: newest.session };
+        alertedRef.current = nextAlert;
+        setAlerted(nextAlert);
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = window.setTimeout(() => {
+          dismissAlert(nextAlert.key, openedByAlertRef.current);
+        }, MAX_ALERT_REVEAL_MS);
         openedByAlertRef.current = true;
         current.onOpen();
         window.clearTimeout(closeTimerRef.current);
@@ -197,8 +232,10 @@ export function useAgentAlerts({ sessions, kinds, durationMs, canAlert, isOpenOn
     return () => window.clearInterval(timer);
   }, [remindAfterMs, waiting]);
 
-  return useMemo(
-    () => (alerted ? { ...alerted, rowHeight, measure: setRowHeight } : null),
-    [alerted, rowHeight],
-  );
+  return useMemo(() => (alerted ? {
+    ...alerted,
+    rowHeight,
+    measure: setRowHeight,
+    dismiss: () => dismissAlert(alerted.key, true),
+  } : null), [alerted, rowHeight, dismissAlert]);
 }

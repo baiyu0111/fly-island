@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AgentSessionSummary } from "../../src/features/agent-status/api";
 import type { AgentAlertStarted } from "../../src/features/appearance/types";
-import { useAgentAlerts, type AlertedSession } from "../../src/features/agent-status/useAgentAlerts";
+import { MAX_ALERT_REVEAL_MS, useAgentAlerts, type AlertedSession } from "../../src/features/agent-status/useAgentAlerts";
 import { AgentSessionsPanel } from "../../src/features/agent-status/AgentSessionsPanel";
 import { announceTiming } from "../../src/features/agent-status/announce";
 
@@ -17,7 +17,16 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const DURATION_MS = 300;
 const SUMMARY = "修好了，已合入 main。完成提醒现在显示最后的回复，Markdown 符号已经去掉，卡片最多三行，高度按内容。";
 let inFront: string[] = [];
-mockIPC((command) => (command === "agent_sessions_in_front" ? inFront : null));
+const focused: string[] = [];
+let focusResult = true;
+mockIPC((command, args) => {
+  if (command === "agent_sessions_in_front") return inFront;
+  if (command === "focus_agent_window") {
+    focused.push(String((args as Record<string, unknown>).sessionId));
+    return focusResult;
+  }
+  return null;
+});
 // The island holds the focus while the cursor rests on it; headless pages report focus on their own.
 let hovering = false;
 Object.defineProperty(document, "hasFocus", { value: () => hovering });
@@ -71,6 +80,7 @@ function Harness() {
 // Set while rendering; read through a function so TypeScript does not narrow it to its initial null.
 const latestAlert = (): AlertedSession | null => alerted;
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+const press = (target: EventTarget) => act(async () => { target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
 const messages: string[] = [];
 function check(condition: unknown, label: string) {
   if (!condition) throw new Error(label);
@@ -119,10 +129,25 @@ try {
   await wait(1100);
   check(island.mode === "collapsed", "鼠标离开后再收起");
 
+  const normalSetTimeout = window.setTimeout.bind(window);
+  window.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) =>
+    normalSetTimeout(callback, delay === MAX_ALERT_REVEAL_MS ? 2500 : delay, ...args)) as typeof window.setTimeout;
+  const codexOpen = (phase: AgentSessionSummary["phase"]) => ({ ...session("codex-open", phase), provider: "codex" as const });
+  await act(async () => setSessions([codexOpen("running")]));
+  await wait(50);
+  await act(async () => setSessions([codexOpen("completed")]));
+  await wait(50);
+  await press(document.getElementById("row")!);
+  await wait(DURATION_MS + 100);
+  check(island.mode === "expanded" && latestAlert()?.key === "codex:codex-open", `用户点过 Codex 提醒行后，提醒超过普通停留时间仍暂留（${island.mode}，${latestAlert()?.key ?? "none"}）`);
+  await wait(2200);
+  check(island.mode === "expanded" && latestAlert() === null, "单会话提醒最多保留十分钟后移除，不打断用户已接管的页面");
+  window.setTimeout = normalSetTimeout;
+  await act(async () => setIsland({ mode: "collapsed", page: "todo" }));
+
   await act(async () => setSessions([session("a", "running"), session("b", "running")]));
   await act(async () => setSessions([session("a", "completed"), session("b", "running")]));
   await wait(50);
-  const press = (target: EventTarget) => act(async () => { target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
   await press(document.getElementById("row")!);
   await wait(DURATION_MS + 100);
   check(island.mode === "expanded", "在弹出的面板里点过以后不再自动收起");
@@ -220,16 +245,22 @@ try {
 
   // The panel: an alert shows its session alone and leaves the usage line out.
   const panel = createRoot(document.getElementById("panel")!);
+  let dismissed = 0;
   const listed = [session("a", "completed"), session("b", "running"), { ...session("c", "completed"), lastMessage: SUMMARY }];
   let measured = 0;
   const card = (id: string, alerted: AgentSessionSummary): AlertedSession => ({
-    key: `claudeCode:${id}`, kind: "completed", session: alerted, rowHeight: 78, measure: (height) => { measured = height; },
+    key: `claudeCode:${id}`, kind: "completed", session: alerted, rowHeight: 78,
+    measure: (height) => { measured = height; }, dismiss: () => { dismissed += 1; },
   });
   const rows = () => [...document.querySelectorAll("#panel .agent-sessions__list > li")].map((row) => (row as HTMLElement).dataset.sessionKey);
   await act(async () => panel.render(<AgentSessionsPanel sessions={listed} hostDisplay="off" showUsage />));
   check(rows().length === 3, "平时 Agent 页列出全部会话");
   await act(async () => panel.render(<AgentSessionsPanel sessions={listed} hostDisplay="off" showUsage reveal={card("c", listed[2])} />));
   check(rows().join() === "claudeCode:c" && !document.querySelector("#panel .agent-quota"), "弹出提醒时只显示触发的那一个会话，不显示用量");
+  const dismissesBeforeOpen = dismissed;
+  await act(async () => document.querySelector<HTMLButtonElement>("#panel .agent-session")!.click());
+  await wait(20);
+  check(focused.includes("c") && dismissed === dismissesBeforeOpen + 1, "成功打开提醒里的会话后关闭对应通知");
   const reply = document.querySelector<HTMLElement>("#panel .agent-session__message--card");
   check(reply?.textContent === SUMMARY && getComputedStyle(reply).getPropertyValue("-webkit-line-clamp") === "3", "完成的会话在卡片上显示最后的回复，最多 3 行");
   const row = document.querySelector<HTMLElement>("#panel .agent-sessions__list > li")!;
@@ -239,6 +270,12 @@ try {
   const gone = session("d", "completed");
   await act(async () => panel.render(<AgentSessionsPanel sessions={listed} hostDisplay="off" reveal={card("d", gone)} />));
   check(rows().join() === "claudeCode:d", "列表里没有这个会话（只列运行中的）时，按提醒时的样子显示它");
+  focusResult = false;
+  const dismissesBeforeMiss = dismissed;
+  await act(async () => document.querySelector<HTMLButtonElement>("#panel .agent-session")!.click());
+  await wait(20);
+  check(dismissed === dismissesBeforeMiss && document.querySelector("#panel .agent-session__not-found"),
+    "找不到会话窗口时保留提醒并显示错误");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
